@@ -149,6 +149,12 @@ pub fn run(cwd: &Path, prompt: &str, mode: AskMode) -> Result<Answer> {
     if leaves_none {
         args.push("--no-session-persistence");
     }
+    // The Coach reads the shared rules and prompt history in ~/.claude, outside its folder; a
+    // headless run cannot ask for that permission, so it is granted up front.
+    let claude_home = dirs::home_dir().map(|h| h.join(".claude").to_string_lossy().into_owned());
+    if let (AskMode::Coach, Some(dir)) = (mode, claude_home.as_deref()) {
+        args.extend(["--add-dir", dir]);
+    }
     let mut answer = run_claude(cwd, &args)?;
     if leaves_none {
         answer.session_id = None;
