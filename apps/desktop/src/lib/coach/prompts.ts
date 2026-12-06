@@ -157,4 +157,6 @@ Report in short plain lines under these headings:
 - Rules I keep repeating anyway: rules already in place that I still type, and why they may not be working.
 - Top 3: the three most valuable next steps, first one first.
 
+Then file every step you named as an action item in the app it belongs to, not all in this folder: \`move add <app id> "<one line>"\` with the ow command your session instructions give (its \`list\` command shows the app ids, \`moves <app id>\` what is already there, so nothing is filed twice). A change to the shared rules, a skill or an agent goes to the shared config repo's app. A step for one project goes to that project's app. A step that touches several apps gets one item in each. Filing items is allowed in this report; it is not a file change.
+
 End by asking which of them I want you to carry out.`;

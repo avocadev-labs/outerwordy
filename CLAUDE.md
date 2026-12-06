@@ -122,7 +122,9 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   progress" until the scan stops reporting it, so a session closed before the fix landed is not
   lost (`ow.coach.started` in local storage). "Analyze with Claude" is the one way past the
   counts: a read-only session in the shared config, told every suggestion and where it stands
-  (`analysisPrompt`), reports what never landed and what to improve next; "Scan again" rescans.
+  (`analysisPrompt`), reports what never landed and what to improve next, and files each step as
+  a move in the app it belongs to (`ow move add <app id>`), not all in the shared config's app;
+  "Scan again" rescans.
 - **Leftover findings become moves.** The session instruction (`notes.rs`) tells Claude to file
   each finding it leaves unfixed with `ow move add . "<line>"`; `.` is the app whose folder
   holds the working folder. A session outside the app (Warp) can be told the same.
