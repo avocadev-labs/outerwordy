@@ -21,6 +21,9 @@ pub enum AskMode {
     Ask,
     /// Read the project's folder and say where it really stands: what is done, what is left.
     Assess,
+    /// Review how the person works with Claude across every app. The window writes the whole
+    /// prompt (the Coach's ledger is front-end state), so the project context is left out.
+    Coach,
 }
 
 /// What a run produced.
@@ -38,6 +41,9 @@ pub struct Answer {
 /// Tools the run may use: it can read the project and its history to answer well, and can
 /// change nothing.
 const READ_ONLY_TOOLS: &str = "Read,Grep,Glob,Bash(git log:*)";
+/// The Coach's review also reads the end of the prompt history and the pull requests waiting in
+/// the shared config. Still nothing that changes a file.
+const COACH_TOOLS: &str = "Read,Grep,Glob,Bash(git log:*),Bash(tail:*),Bash(wc:*),Bash(gh pr list:*)";
 const NOTES_SHOWN: usize = 20;
 
 /// The name of a config language, as a prompt should say it.
@@ -102,6 +108,7 @@ pub fn build_prompt(project: &Project, moves: &[Move], notes: &[Note], mode: Ask
              Write the texts in {lang}; keep names, ids and code words as they are. State only what the files show. If the folder tells you nothing, say so and send an envelope with only the id.",
             id = project.id
         ),
+        AskMode::Coach => return said.trim().to_owned(),
     };
     let said = Some(said.trim()).filter(|s| !s.is_empty()).map(|s| format!("The person says:\n{s}\n\n")).unwrap_or_default();
     format!("{}\n{said}{task}", context(project, moves, notes))
@@ -133,15 +140,17 @@ pub fn parse_output(stdout: &str) -> Result<Answer> {
 }
 
 /// Runs Claude once in `cwd` and waits for the answer. Blocking: call it off the main thread.
-/// An assessment leaves no session behind: a session in the folder counts as work on the project
-/// and would move it into Now, and reading a project is not working on it.
+/// An assessment or a Coach review leaves no session behind: a session in the folder counts as
+/// work on the project and would move it into Now, and reading is not working on it.
 pub fn run(cwd: &Path, prompt: &str, mode: AskMode) -> Result<Answer> {
-    let mut args = vec!["-p", prompt, "--output-format", "json", "--allowedTools", READ_ONLY_TOOLS];
-    if mode == AskMode::Assess {
+    let tools = if mode == AskMode::Coach { COACH_TOOLS } else { READ_ONLY_TOOLS };
+    let leaves_none = matches!(mode, AskMode::Assess | AskMode::Coach);
+    let mut args = vec!["-p", prompt, "--output-format", "json", "--allowedTools", tools];
+    if leaves_none {
         args.push("--no-session-persistence");
     }
     let mut answer = run_claude(cwd, &args)?;
-    if mode == AskMode::Assess {
+    if leaves_none {
         answer.session_id = None;
     }
     Ok(answer)
@@ -185,6 +194,8 @@ mod tests {
         assert!(ask.contains("- (none yet)") && ask.contains("Do not change anything") && !ask.contains("envelope"));
         let assess = build_prompt(&project(), &[], &[], AskMode::Assess, " ", "he");
         assert!(assess.contains("git log") && assess.contains("\"state\":\"done\"") && !assess.contains("The person says"), "nothing said, nothing quoted");
+        let coach = build_prompt(&project(), &[mv("m1", "Flash the build", false)], &[], AskMode::Coach, "  Review how I work.  ", "he");
+        assert_eq!(coach, "Review how I work.", "the Coach's prompt goes as written, without the project");
     }
 
     #[test]

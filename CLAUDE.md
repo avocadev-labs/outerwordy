@@ -121,9 +121,11 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   Claude is in `apps/desktop/src/lib/coach/prompts.ts`. An accepted suggestion sits under "In
   progress" until the scan stops reporting it, so a session closed before the fix landed is not
   lost (`ow.coach.started` in local storage). "Analyze with Claude" is the one way past the
-  counts: a read-only session in the shared config, told every suggestion and where it stands
-  (`analysisPrompt`), reports what never landed and what to improve next, and files each step as
-  a move in the app it belongs to (`ow move add <app id>`), not all in the shared config's app;
+  counts: a headless read-only run in the shared config (`terminal.ask(…, "coach", …)`, ask mode
+  `Coach`: no terminal, no rail row, no session left behind), told every suggestion and where it
+  stands (`analysisPrompt`). Its report (what never landed, what to improve next, a top 3 naming
+  each step's app) shows on the Coach screen with when it ran and "Analyze again", and is kept in
+  local storage (`ow.coach.report`); it files no moves, since the run cannot write.
   "Scan again" rescans.
 - **Leftover findings become moves.** The session instruction (`notes.rs`) tells Claude to file
   each finding it leaves unfixed with `ow move add . "<line>"`; `.` is the app whose folder

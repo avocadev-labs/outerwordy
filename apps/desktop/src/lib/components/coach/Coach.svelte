@@ -4,6 +4,7 @@
   import { promptFor, ruleOf } from "$lib/coach/prompts";
   import type { Finding, FindingKind, HabitId } from "$lib/coach/types";
   import { t, type Key } from "$lib/i18n/index.svelte";
+  import { parseLines } from "$lib/lines";
   import { coach } from "$lib/stores/coach.svelte";
   import { field } from "$lib/stores/field.svelte";
   import { terms } from "$lib/stores/terms.svelte";
@@ -49,15 +50,8 @@
     starting = null;
   }
 
-  /** Whether the latest analysis session is still open, so it can be shown instead of restarted. */
-  const analysisLive = $derived(coach.analysis !== null && !!terms.byId(coach.analysis.term));
+  const reportLines = $derived(coach.report ? parseLines(coach.report.text) : []);
   let scanning = $state(false);
-
-  async function analyze() {
-    starting = ALL;
-    if (!(await coach.analyze())) field.say(terms.error ?? t("coach.failed"));
-    starting = null;
-  }
 
   async function rescan() {
     scanning = true;
@@ -82,19 +76,49 @@
       <button
         class="btn ghost"
         title={t("coach.analyze.tip")}
-        disabled={starting !== null}
-        onclick={analyze}>{t("coach.analyze")}</button
+        disabled={coach.analyzing}
+        onclick={() => void coach.analyze()}
+        >{t(coach.report ? "coach.analyze.again" : "coach.analyze")}</button
       >
-      {#if analysisLive && coach.analysis}
-        {@const { term } = coach.analysis}
-        <button class="btn quiet sm" onclick={() => coach.openSession(term)}
-          >{t("coach.analyze.open")}</button
-        >
-      {/if}
       <button class="btn quiet sm" disabled={scanning} onclick={rescan}>{t("coach.rescan")}</button>
     </div>
   </div>
   {#if coach.error}<p class="mono" dir="auto">{coach.error}</p>{/if}
+  {#if coach.analyzing || coach.analysisError || coach.report}
+    <section class="report panel">
+      <div class="row">
+        <h3 class="pixel grow">{t("coach.analyze.title")}</h3>
+        {#if coach.report && !coach.analyzing}
+          <span class="mono when"
+            >{t("coach.analyze.when", {
+              ago: ago(new Date(coach.report.at).toISOString(), "en"),
+            })}</span
+          >
+        {/if}
+      </div>
+      {#if coach.analyzing}
+        <p class="mono">{t("coach.analyze.running")}</p>
+      {/if}
+      {#if coach.analysisError}
+        <p class="mono" dir="auto">
+          {t("coach.analyze.failed", { error: coach.analysisError })}
+        </p>
+      {/if}
+      {#if coach.report}
+        <div class="lines" class:stale={coach.analyzing} dir="auto">
+          {#each reportLines as line, i (i)}
+            {#if line.kind === "heading"}
+              <h4 class="pixel">{line.text}</h4>
+            {:else if line.kind === "text"}
+              <p>{line.text}</p>
+            {:else}
+              <div class="bullet"><i aria-hidden="true">·</i><span>{line.text}</span></div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </section>
+  {/if}
   {#if coach.inProgress.length}
     <section class="going">
       <h3 class="pixel">{t("coach.going")}</h3>
@@ -197,6 +221,44 @@
 </div>
 
 <style>
+  .report {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .report h3 {
+    margin: 0;
+  }
+  .lines {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .lines.stale {
+    opacity: 0.55;
+  }
+  .lines h4 {
+    margin: 10px 0 0;
+    color: var(--cyan);
+    font-size: 13px;
+  }
+  .lines h4:first-child {
+    margin-block-start: 0;
+  }
+  .lines p {
+    color: var(--fg);
+  }
+  .bullet {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .bullet i {
+    color: var(--fg2);
+    font-style: normal;
+  }
   .going {
     display: flex;
     flex-direction: column;

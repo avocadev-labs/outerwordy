@@ -174,3 +174,13 @@ screen (`agentScreen.ts`). Step 1 already covers most of step 2: the rows for se
 are their agents (mood from the agent through `terms.movedTo`, one row each). An agents-only
 rail would drop shells and sessions that were open before 0.8.24.
 Dor's call (2026-12-06): pause the rebuild; test 0.8.24 first and fix what it shows.
+
+## 2026-12-06 — "Analyze with Claude" runs in the background and reports on the Coach screen
+
+Alina: the analysis should happen in the background and post to the Optimize Claude tab, not open
+as a chat. It now runs as a headless ask (`AskMode::Coach` in `crates/core/src/ask.rs`) in the
+same shared-config folder: the window sends the whole prompt, the run may only read (plus `tail`,
+`wc` and `gh pr list`) and leaves no session behind. The Coach store holds "Analyzing…" so it
+survives a change of screen, and keeps the last report across restarts. Because the run cannot
+execute `ow move add`, the report no longer files moves; its Top 3 names the app each step belongs
+to instead, and the prompt no longer ends with a question.

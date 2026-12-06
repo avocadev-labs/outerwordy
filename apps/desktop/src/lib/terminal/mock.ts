@@ -119,6 +119,15 @@ export async function termEnd(id: string): Promise<void> {
 
 export async function ask(project: string, mode: AskMode, text: string): Promise<AskReply> {
   await new Promise((resolve) => setTimeout(resolve, 900));
+  if (mode === "coach") {
+    return {
+      text: "## Suggested, not done yet\n- keep-what-works: landed.\n## Top 3\n- Browser preview: the report would appear here.",
+      sessionId: null,
+      envelope: null,
+      preview: null,
+      previewError: null,
+    };
+  }
   if (mode === "ask") {
     return {
       text: "Browser preview: Claude's short answer would appear here.",

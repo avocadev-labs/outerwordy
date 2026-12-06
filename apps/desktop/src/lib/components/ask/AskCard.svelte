@@ -27,6 +27,7 @@
     moves: "ask.suggests",
     ask: "ask.answers",
     assess: "ask.assessed",
+    coach: "coach.analyze.title",
   };
   /** The label of one proposed change: a new move, a changed move, a note, or a record field. */
   function kindOf(change: { field: string; before?: string | null }): string {

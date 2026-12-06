@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { parseLines } from "$lib/lines";
   import { field } from "$lib/stores/field.svelte";
   import * as api from "$lib/terminal/api";
 
@@ -12,34 +13,13 @@
 
   /** Claude rewrites the file as it works, so an open pane reads it again this often. */
   const REFRESH_MS = 3000;
-  const HEADING = /^#{1,3}\s+(.*)$/;
-  const STEP = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/;
-  const BULLET = /^\s*[-*]\s+(.*)$/;
 
   let text = $state("");
   /** The text being edited; `null` while the notes are only being read. */
   let draft = $state<string | null>(null);
 
-  type Line =
-    | { kind: "heading"; text: string }
-    | { kind: "step"; text: string; done: boolean }
-    | { kind: "bullet"; text: string }
-    | { kind: "text"; text: string };
-
-  /** The notes are a small fixed shape, so four kinds of line are all there is to draw. */
-  function parse(source: string): Line[] {
-    return source.split("\n").flatMap((raw): Line[] => {
-      const heading = HEADING.exec(raw);
-      const step = STEP.exec(raw);
-      const bullet = BULLET.exec(raw);
-      if (heading) return [{ kind: "heading", text: heading[1] ?? "" }];
-      if (step) return [{ kind: "step", text: step[2] ?? "", done: step[1] !== " " }];
-      if (bullet) return [{ kind: "bullet", text: bullet[1] ?? "" }];
-      return raw.trim() ? [{ kind: "text", text: raw.trim() }] : [];
-    });
-  }
   // The file's own title says nothing the tab does not.
-  const lines = $derived(parse(text).filter((l, i) => !(i === 0 && l.kind === "heading")));
+  const lines = $derived(parseLines(text).filter((l, i) => !(i === 0 && l.kind === "heading")));
 
   async function load() {
     // An edit in progress is never overwritten by a refresh.

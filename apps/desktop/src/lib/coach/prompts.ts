@@ -136,12 +136,13 @@ const ledgerLine = ({ finding, standing }: Ledger): string =>
   `- [${standing}] ${finding.kind} ${finding.id}${finding.project ? ` (app ${finding.project})` : ""}${finding.sessions ? `, ${finding.sessions} sessions` : ""}`;
 
 /**
- * "Analyze with Claude": one read-only session that goes past the Coach's phrase counts. It
+ * "Analyze with Claude": one read-only headless run that goes past the Coach's phrase counts. It
  * checks whether each suggestion landed, finds habits the scan does not know, and ranks what to
- * do next. It changes nothing until the owner picks.
+ * do next. Its answer is the report the Coach screen shows, so it is shaped for that page: `##`
+ * headings and `- ` lines. The run cannot write anything, so it names steps and files none.
  */
 export const analysisPrompt = (ledger: Ledger[]): string =>
-  `Review how I work with Claude Code and what the Outerwordy Coach has suggested, then tell me what to improve next. This is a report: change no files and open no pull request until I pick what to do.
+  `Review how I work with Claude Code and what the Outerwordy Coach has suggested, then tell me what to improve next. This is a report that runs in the background and is shown on a page: you cannot change files, open pull requests or ask me anything, so do not offer to and do not end with a question.
 
 The Coach counts phrases in ~/.claude/history.jsonl and looks for CLAUDE.md files. What it has suggested so far:
 ${ledger.length ? ledger.map(ledgerLine).join("\n") : "- nothing right now"}
@@ -151,12 +152,12 @@ Read:
 2. The latest 400 lines of ~/.claude/history.jsonl (one JSON object per line: what I typed, the project, the time).
 3. For every suggestion that is not landed: whether its marker or CLAUDE.md exists, and whether a pull request for it is waiting (${SHARED_CONFIG_LOOKUP}, then gh pr list there).
 
-Report in short plain lines under these headings:
-- Suggested, not done yet: each suggestion, whether it landed, is stuck (and on what) or never started, and the one action that finishes it.
-- Worth improving next: instructions I keep retyping, corrections and frustrations in my prompts that no rule, skill, agent or CLAUDE.md covers yet. For each: how often, one or two of my own words as evidence, and what to add.
-- Rules I keep repeating anyway: rules already in place that I still type, and why they may not be working.
-- Top 3: the three most valuable next steps, first one first.
-
-Then file every step you named as an action item in the app it belongs to, not all in this folder: \`move add <app id> "<one line>"\` with the ow command your session instructions give (its \`list\` command shows the app ids, \`moves <app id>\` what is already there, so nothing is filed twice). A change to the shared rules, a skill or an agent goes to the shared config repo's app. A step for one project goes to that project's app. A step that touches several apps gets one item in each. Filing items is allowed in this report; it is not a file change.
-
-End by asking which of them I want you to carry out.`;
+Reply with the report only, no preamble. Use exactly these four headings, each a line starting with "## ", and under each one short plain line per point starting with "- ". No bold, no tables, no numbered lists.
+## Suggested, not done yet
+Each suggestion: whether it landed, is stuck (and on what) or never started, and the one action that finishes it.
+## Worth improving next
+Instructions I keep retyping, corrections and frustrations in my prompts that no rule, skill, agent or CLAUDE.md covers yet. For each: how often, one or two of my own words as evidence, and what to add.
+## Rules I keep repeating anyway
+Rules already in place that I still type, and why they may not be working.
+## Top 3
+The three most valuable next steps, first one first. For each, the app it belongs to: the shared config for a rule, a skill or an agent; otherwise the project it is about.`;

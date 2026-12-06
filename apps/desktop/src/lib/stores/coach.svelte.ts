@@ -8,6 +8,7 @@ import {
 } from "$lib/coach/prompts";
 import type { Finding } from "$lib/coach/types";
 import { i18n } from "$lib/i18n/index.svelte";
+import * as terminal from "$lib/terminal/api";
 import { field } from "./field.svelte";
 import { nav } from "./nav.svelte";
 import { terms } from "./terms.svelte";
@@ -17,7 +18,7 @@ const native = "__TAURI_INTERNALS__" in window;
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 const STORAGE_KEY = "ow.coach.snoozed";
 const STARTED_KEY = "ow.coach.started";
-const ANALYSIS_KEY = "ow.coach.analysis";
+const REPORT_KEY = "ow.coach.report";
 /** The shared config repo, where a rule or a skill for every project is written. */
 const SHARED_CONFIG_ID = /claude-infra/;
 
@@ -65,10 +66,21 @@ const isStarted = (value: unknown): value is Started =>
   typeof (value as Partial<Started>).term === "string" &&
   typeof (value as Partial<Started>).at === "number";
 
-function loadAnalysis(): Started | null {
+/** The latest "Analyze with Claude" report: Claude's words, and when the run finished. */
+export interface Report {
+  text: string;
+  at: number;
+}
+
+const isReport = (value: unknown): value is Report =>
+  !!value &&
+  typeof (value as Partial<Report>).text === "string" &&
+  typeof (value as Partial<Report>).at === "number";
+
+function loadReport(): Report | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(ANALYSIS_KEY) ?? "null");
-    return isStarted(saved) ? saved : null;
+    const saved: unknown = JSON.parse(localStorage.getItem(REPORT_KEY) ?? "null");
+    return isReport(saved) ? saved : null;
   } catch {
     return null;
   }
@@ -79,10 +91,7 @@ function loadStarted(): Record<string, Started> {
     const saved: unknown = JSON.parse(localStorage.getItem(STARTED_KEY) ?? "{}");
     if (!saved || typeof saved !== "object") return {};
     return Object.fromEntries(
-      Object.entries(saved).filter(
-        (entry): entry is [string, Started] =>
-          typeof (entry[1] as Partial<Started>).term === "string",
-      ),
+      Object.entries(saved).filter((entry): entry is [string, Started] => isStarted(entry[1])),
     );
   } catch {
     return {};
@@ -116,8 +125,12 @@ class CoachStore {
    * scan stops finding them, so a session closed before the fix landed is not lost.
    */
   private started = $state<Record<string, Started>>(loadStarted());
-  /** The latest "Analyze with Claude" session, while its terminal may still be open. */
-  analysis = $state<Started | null>(loadAnalysis());
+  /** The latest "Analyze with Claude" report, kept across restarts. */
+  report = $state<Report | null>(loadReport());
+  /** Whether an analysis is running; in the store so it survives a change of screen. */
+  analyzing = $state(false);
+  /** Why the latest analysis failed, shown on the Coach screen. */
+  analysisError = $state<string | null>(null);
 
   /** Scans again. Cheap: it reads the prompt history and looks for a file per project. */
   async load(): Promise<void> {
@@ -164,19 +177,29 @@ class CoachStore {
   }
 
   /**
-   * "Analyze with Claude": a session that reads the rules and recent prompts, checks what the
-   * Coach suggested against what landed, and reports what to improve next. It runs where the
-   * habits do (the shared config) and comes to the screen. Returns false when it could not start.
+   * "Analyze with Claude": a headless run that reads the rules and recent prompts, checks what
+   * the Coach suggested against what landed, and reports what to improve next. It runs where the
+   * habits do (the shared config), in the background: no terminal, no rail row. The report, or
+   * why there is none, lands on the Coach screen.
    */
-  async analyze(): Promise<boolean> {
+  async analyze(): Promise<void> {
+    if (this.analyzing) return;
     const host = this.hostOf(null);
-    const term =
-      host && (await terms.start(host, "claude", { prompt: analysisPrompt(this.ledger) }));
-    if (!term) return false;
-    this.analysis = { term: term.id, at: Date.now() };
-    save(ANALYSIS_KEY, this.analysis);
-    this.show(term.id);
-    return true;
+    if (!host) {
+      this.analysisError = i18n.t("coach.analyze.noHost");
+      return;
+    }
+    this.analyzing = true;
+    this.analysisError = null;
+    try {
+      const reply = await terminal.ask(host, "coach", analysisPrompt(this.ledger));
+      this.report = { text: reply.text, at: Date.now() };
+      save(REPORT_KEY, this.report);
+    } catch (e) {
+      this.analysisError = String(e);
+    } finally {
+      this.analyzing = false;
+    }
   }
 
   /** The suggestions on offer right now. */

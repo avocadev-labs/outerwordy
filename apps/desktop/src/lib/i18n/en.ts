@@ -571,8 +571,14 @@ export const en = {
   "coach.failed": "Could not start the session.",
   "coach.analyze": "Analyze with Claude",
   "coach.analyze.tip":
-    "A Claude session reads your rules and recent prompts, checks which suggestions never landed and lists what to improve next. It changes nothing until you pick.",
-  "coach.analyze.open": "Open the analysis",
+    "Claude reads your rules and recent prompts in the background, checks which suggestions never landed and lists what to improve next, here. It changes nothing.",
+  "coach.analyze.again": "Analyze again",
+  "coach.analyze.running":
+    "Analyzing… Claude is reading your rules and recent prompts. This takes a few minutes; you can leave this screen.",
+  "coach.analyze.title": "Claude's analysis",
+  "coach.analyze.when": "ran {ago} ago",
+  "coach.analyze.failed": "The analysis failed: {error}",
+  "coach.analyze.noHost": "No app with a folder on this Mac to run the analysis in.",
   "coach.rescan": "Scan again",
   "coach.rescanned": "Scanned: {n} suggestions on offer",
   "coach.going": "In progress",
