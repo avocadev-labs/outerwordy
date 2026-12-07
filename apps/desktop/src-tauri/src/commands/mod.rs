@@ -42,6 +42,23 @@ pub(crate) fn my_login(cfg: &Config) -> String {
     Cache::load().get_stale::<GhUser>("me").map(|u| u.login).unwrap_or_else(|| cfg.user.clone())
 }
 
+/// Everyone a project can belong to on this Mac's screens: the login and the person's GitHub
+/// organisations (asked twice a day, the last answer kept for when GitHub cannot be reached).
+pub(crate) fn my_names(cfg: &Config) -> Vec<String> {
+    let mut cache = Cache::load();
+    let orgs: Vec<String> = cache
+        .get("orgs", Duration::hours(12))
+        .or_else(|| {
+            let fresh = github::orgs()?;
+            cache.put("orgs", &fresh);
+            cache.save();
+            Some(fresh)
+        })
+        .or_else(|| cache.get_stale("orgs"))
+        .unwrap_or_default();
+    std::iter::once(my_login(cfg)).chain(orgs).collect()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectView {
@@ -192,7 +209,7 @@ fn load_field(state: State<AppState>) -> CmdResult<Field> {
     let store = Store::open(&cfg.data_dir);
     store.init().map_err(err)?;
     let (mut projects, warnings) = store.load_all().map_err(err)?;
-    let (candidates, repos_named) = link::link_folders(&store, &cfg, &my_login(&cfg), &mut projects);
+    let (candidates, repos_named) = link::link_folders(&store, &cfg, &my_login(&cfg), &my_names(&cfg), &mut projects);
     if repos_named {
         state.sync.request("outerwordy: name project repos");
     }
@@ -234,12 +251,13 @@ fn load_field(state: State<AppState>) -> CmdResult<Field> {
     }
     cache.save();
     let logins: Vec<String> = people.iter().map(|u| u.login.clone()).collect();
-    let today = today::build(&store, &views, &login, &logins, &presence_all);
+    let names = my_names(&cfg);
+    let today = today::build(&store, &views, &login, &names, &logins, &presence_all);
     Ok(Field {
         today,
         // The data repo holds everyone's projects; a person's screens show the ones they own
         // or collaborate on. Somebody else's own project is theirs to see.
-        projects: views.into_iter().filter(|v| v.project.involves(&login)).collect(),
+        projects: views.into_iter().filter(|v| v.project.involves_any(&names)).collect(),
         warnings,
         has_remote: store.has_remote(),
         config: cfg,
@@ -381,8 +399,8 @@ fn review(state: State<AppState>) -> CmdResult<Vec<ReviewItem>> {
     let scanner = SessionScanner::default();
     let now = Utc::now();
     let mut items = Vec::new();
-    let login = my_login(&config(&state));
-    for p in projects.into_iter().filter(|p| !p.archived && p.involves(&login)) {
+    let names = my_names(&config(&state));
+    for p in projects.into_iter().filter(|p| !p.archived && p.involves_any(&names)) {
         let last_session_at = p.local_path.as_deref().and_then(|lp| scanner.last_activity(lp));
         let last_commit_at = p.local_path.as_deref().and_then(repo::inspect).and_then(|r| r.last_commit_at);
         let stage = derive_stage(&p, StageInput { last_session_at, last_commit_at, now: None });

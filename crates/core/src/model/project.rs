@@ -157,6 +157,12 @@ impl Project {
         std::iter::once(&self.owner).chain(&self.collaborators).any(|who| who.eq_ignore_ascii_case(login))
     }
 
+    /// Whether any of `names` is involved: a person's login plus the GitHub organisations they
+    /// belong to, so a repo moved into a shared organisation stays on its members' screens.
+    pub fn involves_any(&self, names: &[String]) -> bool {
+        names.iter().any(|name| self.involves(name))
+    }
+
     pub fn valid_id(id: &str) -> bool {
         !id.is_empty()
             && id.len() <= 64
@@ -174,5 +180,11 @@ mod tests {
     fn a_project_involves_its_owner_and_collaborators_only() {
         let p: Project = serde_json::from_value(serde_json::json!({"id":"p","title":"P","domain":"web","owner":"Alina-sul","collaborators":["dorefraim-dev"]})).unwrap();
         assert!(p.involves("alina-sul") && p.involves("dorefraim-dev") && !p.involves("someone"));
+    }
+
+    #[test]
+    fn an_organisation_project_involves_its_members() {
+        let p: Project = serde_json::from_value(serde_json::json!({"id":"p","title":"P","domain":"web","owner":"avocadev-labs"})).unwrap();
+        assert!(p.involves_any(&["Alina-sul".into(), "avocadev-labs".into()]) && !p.involves_any(&["Alina-sul".into()]));
     }
 }

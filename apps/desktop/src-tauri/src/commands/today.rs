@@ -75,12 +75,12 @@ fn person(store: &Store, all_moves: &[Move], login: &str, presence: Option<&Pres
 }
 
 /// Built as part of the field load, from views that are already in hand.
-pub fn build(store: &Store, views: &[ProjectView], me: &str, logins: &[String], presence: &[Presence]) -> Today {
+pub fn build(store: &Store, views: &[ProjectView], me: &str, my_names: &[String], logins: &[String], presence: &[Presence]) -> Today {
     let all_moves: Vec<Move> = views.iter().flat_map(|v| v.moves.iter().cloned()).collect();
     let waiting = waiting_projects();
     // Everyone's moves count toward everyone's standing, but a day is only ever suggested from
     // the projects the person is part of.
-    let workable: Vec<Signals> = views.iter().filter(|v| v.project.involves(me) && matches!(v.stage, Stage::Now | Stage::Ideas)).map(|v| signals(v, &waiting)).collect();
+    let workable: Vec<Signals> = views.iter().filter(|v| v.project.involves_any(my_names) && matches!(v.stage, Stage::Now | Stage::Ideas)).map(|v| signals(v, &waiting)).collect();
     Today {
         date: today(),
         me: person(store, &all_moves, me, None),

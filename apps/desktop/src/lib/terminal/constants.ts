@@ -50,11 +50,16 @@ export const SCREEN_SETTLE_MS = 400;
 /** How often the account and plan limits are read again; sessions save new limits each reply. */
 export const USAGE_REFRESH_MS = 30_000;
 /** What the account buttons type into a shell: Claude's own sign-in, which opens the browser. */
+// `&& exit` closes the shell once the login worked, so it does not stay behind as a session;
+// a failed one stays open to show why.
 export const AUTH_COMMANDS = {
-  switch: "claude auth logout; claude auth login",
-  signOut: "claude auth logout",
-  signIn: "claude auth login",
+  switch: "claude auth logout; claude auth login && exit",
+  signOut: "claude auth logout && exit",
+  signIn: "claude auth login && exit",
 } as const;
+/** How often the sign-in shell is checked for having closed, and how long it is waited for. */
+export const AUTH_POLL_MS = 1000;
+export const AUTH_WAIT_MS = 15 * 60 * 1000;
 export type AuthAction = keyof typeof AUTH_COMMANDS;
 /** How long a new shell gets to show its prompt before a command is typed into it. */
 export const SHELL_READY_MS = 600;

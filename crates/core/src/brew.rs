@@ -27,7 +27,14 @@ pub fn parse_outdated(body: &str) -> Option<ClaudeUpdate> {
     let entry = entries.into_iter().find(|e| e["name"] == PACKAGE)?;
     let current = entry["installed_versions"].as_array()?.last()?.as_str()?.to_owned();
     let latest = entry["current_version"].as_str()?.to_owned();
-    Some(ClaudeUpdate { current, latest })
+    // `--greedy` reports any difference, so a Claude that updated itself past a stale Homebrew
+    // list would be offered a "newer" version that is really older.
+    (version_key(&latest) > version_key(&current)).then_some(ClaudeUpdate { current, latest })
+}
+
+/// A version's numeric parts, for comparing `2.1.332` with `2.1.323` as numbers.
+fn version_key(version: &str) -> Vec<u64> {
+    version.split(|c: char| !c.is_ascii_digit()).filter_map(|part| part.parse().ok()).collect()
 }
 
 /// One brew at a time: a check's `brew update` holds Homebrew's lock, and an upgrade started
@@ -97,6 +104,12 @@ mod tests {
     fn finds_an_outdated_formula() {
         let body = r#"{"formulae":[{"name":"claude-code","installed_versions":["1.0.0"],"current_version":"1.1.0"}],"casks":[]}"#;
         assert_eq!(parse_outdated(body).map(|u| u.latest), Some("1.1.0".into()));
+    }
+
+    #[test]
+    fn nothing_when_the_installed_version_is_newer() {
+        let body = r#"{"formulae":[],"casks":[{"name":"claude-code","installed_versions":["2.1.332"],"current_version":"2.1.323"}]}"#;
+        assert_eq!(parse_outdated(body), None);
     }
 
     #[test]

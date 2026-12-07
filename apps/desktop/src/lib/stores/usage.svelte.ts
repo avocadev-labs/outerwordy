@@ -1,8 +1,25 @@
 import { t } from "$lib/i18n/index.svelte";
 import { terms } from "$lib/stores/terms.svelte";
 import * as api from "$lib/terminal/api";
-import { AUTH_COMMANDS, SHELL_READY_MS, type AuthAction } from "$lib/terminal/constants";
+import {
+  AUTH_COMMANDS,
+  AUTH_POLL_MS,
+  AUTH_WAIT_MS,
+  SHELL_READY_MS,
+  type AuthAction,
+} from "$lib/terminal/constants";
 import type { UsageView } from "$lib/terminal/types";
+
+/** Whether the shell's program ended within `AUTH_WAIT_MS`; one still open is left as it is. */
+async function closed(id: string): Promise<boolean> {
+  for (let waited = 0; waited < AUTH_WAIT_MS; waited += AUTH_POLL_MS) {
+    await new Promise((resolve) => setTimeout(resolve, AUTH_POLL_MS));
+    const term = (await api.termList()).find((each) => each.id === id);
+    if (!term) return false;
+    if (!term.alive) return true;
+  }
+  return false;
+}
 
 /** The signed-in Claude account and the plan limits, read every so often. */
 class UsageStore {
@@ -19,15 +36,20 @@ class UsageStore {
 
   /**
    * Signs in, out, or both in a shell on screen, where Claude's own login shows its link and
-   * code. The next read picks up the new account; sessions open now keep the old login until
-   * they are started again.
+   * code. Once it worked the shell closes, leaves the session list and the window goes back to
+   * the session it was on. Sessions open now keep the old login until they are started again.
    */
   async auth(action: AuthAction): Promise<void> {
+    const before = terms.current;
     const shell = await terms.start("", "shell", { prompt: t(`usage.auth.${action}.goal`) });
     if (!shell) return;
     terms.focus(shell.id);
     await new Promise((resolve) => setTimeout(resolve, SHELL_READY_MS));
     await terms.say(shell.id, AUTH_COMMANDS[action]);
+    if (!(await closed(shell.id))) return;
+    await terms.end(shell.id);
+    if (before && terms.byId(before)) terms.focus(before);
+    await this.load();
   }
 }
 

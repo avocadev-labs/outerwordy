@@ -27,6 +27,11 @@ pub fn me() -> Option<GhUser> {
     serde_json::from_str(&gh(&["api", "user", "--jq", "{login: .login, avatarUrl: .avatar_url}"])?).ok()
 }
 
+/// The organisations the signed-in user belongs to, or `None` when `gh` cannot say.
+pub fn orgs() -> Option<Vec<String>> {
+    Some(gh(&["api", "user/orgs", "--jq", ".[].login"])?.lines().map(str::to_owned).collect())
+}
+
 pub fn user(login: &str) -> Option<GhUser> {
     serde_json::from_str(&gh(&["api", &format!("users/{login}"), "--jq", "{login: .login, avatarUrl: .avatar_url}"])?).ok()
 }

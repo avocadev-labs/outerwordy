@@ -9,11 +9,11 @@ use ow_core::{repo, write, Config, Envelope, Project, Store, SCHEMA};
 /// Links what can be linked and returns the found repos that are still nobody's project, plus
 /// whether a shared record changed and needs syncing. Failures leave a project unlinked; the
 /// next load tries again.
-pub fn link_folders(store: &Store, cfg: &Config, login: &str, projects: &mut [Project]) -> (Vec<Candidate>, bool) {
+pub fn link_folders(store: &Store, cfg: &Config, login: &str, names: &[String], projects: &mut [Project]) -> (Vec<Candidate>, bool) {
     let known: Vec<String> = projects.iter().filter_map(|p| p.local_path.clone()).collect();
     let mut candidates = discover::scan(&cfg.roots_to_scan(),&known, &cfg.excluded_paths);
     let mut shared_changed = false;
-    for p in projects.iter_mut().filter(|p| !p.archived && p.involves(login)) {
+    for p in projects.iter_mut().filter(|p| !p.archived && p.involves_any(names)) {
         match p.local_path.as_deref() {
             None => {
                 let Some(path) = discover::folder_for(p, &candidates).map(|c| c.path.clone()) else { continue };

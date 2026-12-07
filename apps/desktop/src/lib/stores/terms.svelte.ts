@@ -11,6 +11,9 @@ import type { Move } from "$lib/types";
 /** Activity ranks for picking the session that most deserves the screen. */
 const URGENCY = { needs: 0, running: 1, idle: 2, ended: 3 } as const;
 
+/** What a session is called: its conversation's name once it has one, else its first words. */
+const named = (term: Term): string | null => term.title ?? term.goal ?? null;
+
 /** The terminals this Mac has open and what each Claude session is doing. */
 class TermStore {
   list = $state<Term[]>([]);
@@ -139,7 +142,7 @@ class TermStore {
 
   /** What a session's own rail row says it is for. */
   rowGoal(term: Term): string | null {
-    return this.wandered(term) ? (term.goal ?? null) : this.shownGoal(term);
+    return this.wandered(term) ? named(term) : this.shownGoal(term);
   }
 
   private agentBy(key: string): Agent | null {
@@ -219,7 +222,7 @@ class TermStore {
   /** What the conversation a terminal shows now is for. */
   shownGoal(term: Term): string | null {
     const switched = this.switchedTo(term);
-    return switched ? switched.title : (term.goal ?? null);
+    return switched ? switched.title : named(term);
   }
 
   /** Claude sessions stopped on something only the person can give, minus those put aside today. */

@@ -9,7 +9,7 @@ use chrono::Utc;
 use ow_core::agents::{self, Agent, AgentKind, AgentState};
 use ow_core::session_state::{self, SessionState};
 use ow_core::terms::{self, Term, TermKind};
-use ow_core::{notes, repo, Store};
+use ow_core::{notes, repo, SessionScanner, Store};
 use ow_pty::{Conn, Event, Spec};
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -37,6 +37,8 @@ pub struct TermView {
     pub alive: bool,
     /// What Claude is doing in it, when it is a Claude session that has reported.
     pub state: Option<SessionState>,
+    /// The conversation's name: the one given with `/rename`, else Claude's own title.
+    pub title: Option<String>,
 }
 
 /// The `ow` binary that sits beside this executable: inside the app bundle when installed,
@@ -57,7 +59,8 @@ fn shell() -> String {
 
 fn view(term: Term) -> TermView {
     let state = session_state::load(&session_state::dir(), &term.id);
-    TermView { alive: ow_pty::alive(&terms::sock_path(&term.id)), state, term }
+    let title = (term.kind == TermKind::Claude).then(|| SessionScanner::default().title_of(&term.id)).flatten();
+    TermView { alive: ow_pty::alive(&terms::sock_path(&term.id)), state, title, term }
 }
 
 fn find(id: &str) -> CmdResult<Term> {
@@ -110,7 +113,11 @@ pub fn term_list() -> Vec<TermView> {
 #[allow(clippy::too_many_arguments)]
 pub fn term_start(state: State<AppState>, project: String, kind: TermKind, prompt: Option<String>, move_id: Option<String>, resume: Option<String>, notes_from: Option<String>, also: Option<Vec<String>>) -> CmdResult<TermView> {
     let cwd = session_folder(&state, &project)?;
-    let dirs = also.unwrap_or_default().iter().map(|app| session_folder(&state, app)).collect::<CmdResult<Vec<_>>>()?;
+    let mut dirs = also.unwrap_or_default().iter().map(|app| session_folder(&state, app)).collect::<CmdResult<Vec<_>>>()?;
+    // A session outside every app may still work in any of them, as it could from the home folder.
+    if project.is_empty() {
+        dirs.extend(config(&state).roots_to_scan());
+    }
     let resuming = resume.is_some() && kind == TermKind::Claude;
     let id = resume.filter(|_| resuming).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let inherited = notes_from.as_deref().and_then(|from| notes::goal_of(&notes::read(&notes::root(), from)));
@@ -134,7 +141,9 @@ pub fn term_start(state: State<AppState>, project: String, kind: TermKind, promp
 /// yet (an empty `project`), the same way a Claude agent outside every app is kept.
 fn session_folder(state: &State<AppState>, project: &str) -> CmdResult<PathBuf> {
     if project.is_empty() {
-        return dirs::home_dir().ok_or_else(|| "no home folder on this Mac".to_owned());
+        let workspace = terms::workspace_dir();
+        std::fs::create_dir_all(&workspace).map_err(err)?;
+        return Ok(workspace);
     }
     let p = Store::open(config(state).data_dir).load(project).map_err(err)?.ok_or_else(|| format!("no project {project}"))?;
     let dir = p.local_path.ok_or("this project has no local folder yet; add one in its details")?;
@@ -224,7 +233,10 @@ pub fn term_attach(state: State<AppState>, id: String, cols: u16, rows: u16, on_
         if term.kind == TermKind::Claude {
             notes::ensure(&notes::root(), &id, term.goal.as_deref(), None).map_err(err)?;
         }
-        start_host(&term, term.kind == TermKind::Claude, None, &[])?;
+        // A session closed before its first exchange (a "no" to Claude's trust question) has no
+        // conversation to resume: `--resume` would fail every time, so it starts afresh instead.
+        let resume = term.kind == TermKind::Claude && SessionScanner::default().transcript_of(&id).is_some();
+        start_host(&term, resume, None, &[])?;
     }
     let mut reader = Conn::attach(&sock).map_err(err)?;
     let mut writer = reader.try_clone().map_err(err)?;

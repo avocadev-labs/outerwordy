@@ -76,6 +76,8 @@ export interface Term {
   /** Whether its program is still running. */
   alive: boolean;
   state: SessionState | null;
+  /** The conversation's name: the one given with /rename, else Claude's own title. */
+  title?: string | null;
 }
 
 /** `assess` needs no words: Claude reads the folder and proposes where the project stands. */

@@ -4,6 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::SystemTime;
+use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -92,6 +95,29 @@ impl SessionScanner {
         let name = format!("{session_id}.jsonl");
         fs::read_dir(&self.projects_dir).ok()?.flatten().map(|dir| dir.path().join(&name)).find(|path| path.is_file())
     }
+
+    /// What conversation `session_id` is called: the name given with `/rename`, else the title
+    /// Claude gave it. Read again only when the transcript changed, since the window asks often.
+    pub fn title_of(&self, session_id: &str) -> Option<String> {
+        static TITLES: Mutex<Option<TitleCache>> = Mutex::new(None);
+        let path = self.transcript_of(session_id)?;
+        let changed = fs::metadata(&path).ok()?.modified().ok()?;
+        let mut cache = TITLES.lock().unwrap_or_else(|e| e.into_inner());
+        let titles = cache.get_or_insert_with(HashMap::new);
+        if let Some((_, title)) = titles.get(&path).filter(|(at, _)| *at == changed) {
+            return title.clone();
+        }
+        let title = fs::read_to_string(&path).ok().and_then(|text| {
+            let (mut renamed, mut titled) = (None, None);
+            for line in text.lines() {
+                renamed = renamed_to(line).or(renamed);
+                titled = titled_as(line).or(titled);
+            }
+            renamed.or(titled)
+        });
+        titles.insert(path, (changed, title.clone()));
+        title
+    }
 }
 
 /// Reads only the lines we need: the id and cwd from the first message line, the AI title and
@@ -105,6 +131,7 @@ fn read_session(path: &Path, running: &[RunningClaude]) -> Option<Session> {
     let id = path.file_stem()?.to_string_lossy().into_owned();
     let mut cwd = None;
     let mut title = None;
+    let mut renamed = None;
     let mut last_prompt = None;
     let mut first_user = None;
     for line in text.lines() {
@@ -114,8 +141,10 @@ fn read_session(path: &Path, running: &[RunningClaude]) -> Option<Session> {
         if cwd.is_none() && line.contains("\"cwd\"") {
             cwd = field(line, "cwd");
         }
-        if line.contains("\"type\":\"ai-title\"") {
-            title = field(line, "aiTitle");
+        if let Some(name) = renamed_to(line) {
+            renamed = Some(name);
+        } else if let Some(name) = titled_as(line) {
+            title = Some(name);
         } else if line.contains("\"type\":\"last-prompt\"") {
             last_prompt = field(line, "lastPrompt");
         } else if first_user.is_none() && line.starts_with("{\"parentUuid\":null") && line.contains("\"type\":\"user\"") {
@@ -126,7 +155,20 @@ fn read_session(path: &Path, running: &[RunningClaude]) -> Option<Session> {
     let last_at: DateTime<Utc> = meta.modified().ok()?.into();
     let is_running = running.iter().any(|r| r.resume_id.as_deref() == Some(id.as_str()))
         || running.iter().any(|r| r.cwd.as_deref() == Some(cwd.as_str()) && Utc::now().signed_duration_since(last_at).num_minutes() < 30);
-    Some(Session { id, cwd, title: title.or(last_prompt).or(first_user), last_at, running: is_running })
+    Some(Session { id, cwd, title: renamed.or(title).or(last_prompt).or(first_user), last_at, running: is_running })
+}
+
+/// Each transcript's name, with the modified time it was read at.
+type TitleCache = HashMap<PathBuf, (SystemTime, Option<String>)>;
+
+/// The name a `/rename` line gives the conversation.
+fn renamed_to(line: &str) -> Option<String> {
+    line.contains("\"type\":\"custom-title\"").then(|| field(line, "customTitle")).flatten()
+}
+
+/// The title Claude gave the conversation on its own.
+fn titled_as(line: &str) -> Option<String> {
+    line.contains("\"type\":\"ai-title\"").then(|| field(line, "aiTitle")).flatten()
 }
 
 /// Pulls a top-level-ish string field out of a JSON line without parsing the whole thing.
@@ -221,5 +263,23 @@ mod tests {
         ids.sort();
         assert_eq!(ids, ["s1", "s2"], "sibling `project` folder is not ours");
         assert_eq!(s[0].title.as_deref(), Some("Hello"));
+    }
+
+    #[test]
+    fn a_rename_wins_over_claudes_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path().join(encode_path("/Users/a/proj"));
+        fs::create_dir_all(&d).unwrap();
+        let path = d.join("s1.jsonl");
+        fs::write(&path, "{\"type\":\"ai-title\",\"aiTitle\":\"Claude's name\"}\n").unwrap();
+        let scanner = SessionScanner::new(dir.path());
+        assert_eq!(scanner.title_of("s1").as_deref(), Some("Claude's name"));
+        let renamed = "{\"type\":\"ai-title\",\"aiTitle\":\"Claude's name\"}\n{\"type\":\"custom-title\",\"customTitle\":\"abelton flow\"}\n";
+        fs::write(&path, renamed).unwrap();
+        // The cache keys on the file's modified time, which may not tick within one test.
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        fs::File::options().write(true).open(&path).unwrap().set_modified(later).unwrap();
+        assert_eq!(scanner.title_of("s1").as_deref(), Some("abelton flow"));
+        assert_eq!(scanner.title_of("missing"), None);
     }
 }

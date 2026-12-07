@@ -74,6 +74,13 @@ pub fn add(path: &Path, term: Term) -> Result<()> {
     save(path, &terms)
 }
 
+/// Where a session that belongs to no app runs. Not the home folder: Claude never remembers
+/// trusting that one, so every such session opened on its "trust this folder?" question, and
+/// `claude --bg` refused to start there.
+pub fn workspace_dir() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/tmp")).join(".outerwordy").join("workspace")
+}
+
 pub fn remove(path: &Path, id: &str) -> Result<()> {
     let mut terms = load(path);
     terms.retain(|t| t.id != id);

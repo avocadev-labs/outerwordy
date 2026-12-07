@@ -5,7 +5,7 @@ use ow_core::terms::{self, TermKind};
 use ow_core::repo;
 use tauri::State;
 
-use super::{config, err, my_login, store, CmdResult};
+use super::{config, err, my_names, store, CmdResult};
 use crate::AppState;
 
 /// Claude Code's own prompt history and the person's global rules, under `~/.claude`.
@@ -16,11 +16,11 @@ const GLOBAL_RULES: &str = "CLAUDE.md";
 /// Reads only; a suggestion is carried out by a Claude session the person starts with a button.
 #[tauri::command(async)]
 pub fn coach_scan(state: State<AppState>) -> CmdResult<Vec<Finding>> {
-    let login = my_login(&config(&state));
+    let names = my_names(&config(&state));
     let (projects, _) = store(&state).load_all().map_err(err)?;
     let apps: Vec<App> = projects
         .into_iter()
-        .filter(|p| !p.archived && p.involves(&login))
+        .filter(|p| !p.archived && p.involves_any(&names))
         .filter_map(|p| p.local_path.as_deref().map(|dir| App { id: p.id.clone(), dir: repo::expand_home(dir) }))
         .collect();
     let claude = dirs::home_dir().ok_or("no home folder")?.join(".claude");
