@@ -131,6 +131,12 @@ export const usageRead = () =>
     ? invoke<UsageView>("usage_read")
     : Promise.resolve<UsageView>({ account: null, limits: null });
 
+/** Asks Claude for the limits now (one tiny request), then reads the view again. */
+export const usageRefresh = () =>
+  native
+    ? invoke<UsageView>("usage_refresh")
+    : Promise.resolve<UsageView>({ account: null, limits: null });
+
 /** Stops a background agent and takes it off Claude's list. A plain browser has none. */
 export const agentRemove = (id: string) =>
   native ? invoke<void>("agent_remove", { id }) : Promise.resolve();

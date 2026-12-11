@@ -1,12 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { nav } from "$lib/stores/nav.svelte";
-  import { terms } from "$lib/stores/terms.svelte";
-  import * as api from "$lib/terminal/api";
   import { ACTIVITY_LABEL } from "$lib/terminal/describe";
-  import type { Term, Unsaved } from "$lib/terminal/types";
-  import { nextStep, parseNotes, standing, type NextStep } from "./sessionSide";
+  import type { Term } from "$lib/terminal/types";
+  import { standing } from "./sessionSide";
+  import { stepLabel, stepWhy, watchSide } from "./sideWatch.svelte";
 
   interface Props {
     /** The selected session. Key the component on its id. */
@@ -16,60 +13,26 @@
   }
   let { term, onterminal }: Props = $props();
 
-  /** Claude rewrites the notes as it works; git changes under it too. Read both this often. */
-  const REFRESH_MS = 5000;
   const STEPS_SHOWN = 6;
 
-  let notesText = $state("");
-  let unsaved = $state<Unsaved | null>(null);
-
-  const notes = $derived(parseNotes(notesText));
-  const activity = $derived(terms.activity(term));
-  const step = $derived(nextStep(term, notes, unsaved));
+  const side = watchSide(
+    () => term,
+    () => onterminal(),
+  );
+  const notes = $derived(side.notes);
+  const activity = $derived(side.activity);
+  const step = $derived(side.step);
   const steps = $derived(standing(notes.steps, STEPS_SHOWN));
   const summary = $derived(notes.handover.length ? notes.handover : notes.goal ? [notes.goal] : []);
-
-  async function load() {
-    // An agent from Claude's list has no notes; its folder may still be a repo.
-    const [text, git] = await Promise.all([
-      term.kind === "claude" ? api.notesRead(term.id) : Promise.resolve(""),
-      api.termUnsaved(term.id).catch(() => null),
-    ]);
-    notesText = text;
-    unsaved = git;
-  }
-
-  onMount(() => {
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(timer);
-  });
-  // A turn that ends is when the notes and the repo have most likely changed.
-  $effect(() => {
-    void activity;
-    void load();
-  });
-
-  const label = (s: NextStep) =>
-    "text" in s.label ? s.label.text : t(s.label.key, { n: s.label.n ?? 0 });
-  const why = (s: NextStep) => ("text" in s.why ? s.why.text : t(s.why.key));
-
-  function go(s: NextStep) {
-    if (s.action.kind === "moves") return nav.go("today");
-    if (s.action.kind === "say") void terms.say(term.id, s.action.prompt);
-    onterminal();
-  }
 </script>
 
 <aside class="side" aria-label={t("side.label")}>
   <section class="next" aria-label={t("side.next")}>
     <p class="lbl pink pixel">{t("side.next")} · {t(step.source)}</p>
-    <button
-      class="go"
-      class:calm={step.calm}
-      disabled={activity === "running" && step.action.kind === "say"}
-      onclick={() => go(step)}><bdi>{label(step)}</bdi></button
+    <button class="go" class:calm={step.calm} disabled={side.busy} onclick={() => side.go()}
+      ><bdi>{stepLabel(step)}</bdi></button
     >
-    <p class="why" dir="auto">{why(step)}</p>
+    <p class="why" dir="auto">{stepWhy(step)}</p>
   </section>
 
   <section class="sum">

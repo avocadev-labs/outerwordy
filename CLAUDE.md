@@ -114,6 +114,16 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   switch inside Claude (resume, agents view) retitles that rail row (`terms.shownSession`).
   Switch account / Sign out / Sign in type `claude auth …` into a shell on screen; limits saved
   under a previous account are dropped (`usage-account.json`).
+  A reading shows its age and goes amber past 10 minutes; Refresh (`usage::probe`, also on window
+  focus when the reading is old) asks with one tiny `claude -p` request on haiku and tags the
+  reading with the account. `ow statusline` drops readings from a session started before the
+  last account switch. The top bar's chip (`shell/UsageChip.svelte`) shows both limits on every
+  screen and opens the same card.
+- **Hidden sidebars leave one line each.** With the rail hidden (⌘\), `SessionStrip.svelte` lists
+  the sessions that need you or are working above the terminal, and its last button lays the
+  whole rail over the terminal. With the session panel hidden, `NextStepBar.svelte` holds the
+  next step, the handover line and the plan count under the terminal; its last button opens the
+  panel above it. Both panels and the line share `sideWatch.svelte.ts`.
 - **The Coach makes no model call.** `coach.rs` counts phrases in `~/.claude/history.jsonl`, looks
   for `CLAUDE.md` files and offers a supervisor session when an app has 3+ sessions open. A
   retyped role becomes subagents: general ones go to alina-infra by PR, app ones stay in the app. An accepted habit leaves `<!-- outerwordy:<id> -->` in the global

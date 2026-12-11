@@ -41,7 +41,7 @@ export function startBackground(): () => void {
   alerts.start();
   void terms.watch();
   void terms.loadAgents();
-  void usage.load();
+  void usage.freshen();
   void coach.load();
 
   const timers = [
@@ -55,6 +55,7 @@ export function startBackground(): () => void {
   ];
   const onFocus = () => {
     void field.load();
+    void usage.freshen();
     if (checkUpdate(UPDATE_FOCUS_GAP_MS)) void claudeUpdate.check(false);
   };
   window.addEventListener("focus", onFocus);

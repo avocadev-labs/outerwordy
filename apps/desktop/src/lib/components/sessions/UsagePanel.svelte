@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { initial, resetLabel } from "$lib/format";
+  import { ago, initial, resetLabel } from "$lib/format";
   import { t, type Key } from "$lib/i18n/index.svelte";
   import { field } from "$lib/stores/field.svelte";
   import { rail } from "$lib/stores/rail.svelte";
@@ -8,11 +8,17 @@
   import { CONTEXT_FULL, HEAVY_MAX, USAGE_GROUP, type AuthAction } from "$lib/terminal/constants";
   import type { UsageWindow } from "$lib/terminal/types";
 
+  interface Props {
+    /** Always open, with no Hide: the card under the top bar's chip. */
+    pinned?: boolean;
+  }
+  let { pinned = false }: Props = $props();
+
   const account = $derived(usage.view.account);
   const limits = $derived(usage.view.limits);
   const plan = $derived(account?.plan?.replaceAll("_", " "));
   /** Hidden: one line with the account and what is left, folded like a rail section. */
-  const hidden = $derived(rail.isFolded(USAGE_GROUP));
+  const hidden = $derived(!pinned && rail.isFolded(USAGE_GROUP));
 
   const meters = $derived<{ label: Key; window: UsageWindow | null }[]>([
     { label: "usage.session", window: limits?.fiveHour ?? null },
@@ -27,6 +33,16 @@
     if (left < 15) return "coral";
     return left < 40 ? "amber" : "green";
   }
+
+  /** The reading's age in words; re-derived on every read, which is every half minute. */
+  const read = $derived.by(() => {
+    const at = limits?.at;
+    if (!at) return t("usage.read.none");
+    return (usage.age() ?? 0) < 60_000
+      ? t("usage.read.now")
+      : t("usage.read", { ago: ago(at, "en") });
+  });
+  const old = $derived(usage.view.limits !== null && usage.stale());
 
   const heavy = $derived(
     terms.list
@@ -56,11 +72,13 @@
         {/each}
       </span>
     {/if}
-    <button
-      class="link fold"
-      title={t(hidden ? "usage.show.title" : "usage.hide.title")}
-      onclick={() => rail.toggle(USAGE_GROUP)}>{t(hidden ? "usage.show" : "usage.hide")}</button
-    >
+    {#if !pinned}
+      <button
+        class="link fold"
+        title={t(hidden ? "usage.show.title" : "usage.hide.title")}
+        onclick={() => rail.toggle(USAGE_GROUP)}>{t(hidden ? "usage.show" : "usage.hide")}</button
+      >
+    {/if}
   </header>
   {#if !hidden}
     <nav class="auth">
@@ -90,6 +108,18 @@
         </div>
       {/each}
     </div>
+    {#if account}
+      <p class="read" class:old>
+        <span>{read}</span>
+        <button
+          class="link"
+          disabled={usage.refreshing}
+          title={t("usage.refresh.title")}
+          onclick={() => usage.refresh()}
+          >{t(usage.refreshing ? "usage.refresh.busy" : "usage.refresh")}</button
+        >
+      </p>
+    {/if}
     <p class="note">{t("usage.noFable")}</p>
 
     <details>
@@ -256,6 +286,17 @@
   .sub {
     font-size: 11px;
     color: var(--fg3);
+  }
+  .read {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--fg2);
+  }
+  .read.old span {
+    color: var(--amber);
   }
   .note {
     margin: 0;

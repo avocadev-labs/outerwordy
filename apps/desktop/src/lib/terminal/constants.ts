@@ -49,6 +49,8 @@ export const AGENTS_REFRESH_MS = 5000;
 export const SCREEN_SETTLE_MS = 400;
 /** How often the account and plan limits are read again; sessions save new limits each reply. */
 export const USAGE_REFRESH_MS = 30_000;
+/** How old a limits reading gets before it is marked old and asked again on window focus. */
+export const USAGE_STALE_MS = 10 * 60_000;
 /** What the account buttons type into a shell: Claude's own sign-in, which opens the browser. */
 // `&& exit` closes the shell once the login worked, so it does not stay behind as a session;
 // a failed one stays open to show why.

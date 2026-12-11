@@ -6,6 +6,7 @@ import {
   AUTH_POLL_MS,
   AUTH_WAIT_MS,
   SHELL_READY_MS,
+  USAGE_STALE_MS,
   type AuthAction,
 } from "$lib/terminal/constants";
 import type { UsageView } from "$lib/terminal/types";
@@ -24,6 +25,42 @@ async function closed(id: string): Promise<boolean> {
 /** The signed-in Claude account and the plan limits, read every so often. */
 class UsageStore {
   view = $state<UsageView>({ account: null, limits: null });
+  /** True while Claude is being asked for the limits. */
+  refreshing = $state(false);
+  /** When Claude was last asked, so a failed ask is not repeated at once. */
+  #askedAt = 0;
+
+  /** How old the reading is in milliseconds; null when there is none. */
+  age(now = Date.now()): number | null {
+    const at = this.view.limits?.at;
+    return at ? Math.max(0, now - Date.parse(at)) : null;
+  }
+
+  /** Signed in with no reading, or one older than `USAGE_STALE_MS`. */
+  stale(now = Date.now()): boolean {
+    const age = this.age(now);
+    return this.view.account !== null && (age === null || age > USAGE_STALE_MS);
+  }
+
+  /** Asks Claude for the limits now: one tiny request on the cheapest model. */
+  async refresh(): Promise<void> {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    this.#askedAt = Date.now();
+    try {
+      this.view = await api.usageRefresh();
+    } catch {
+      // The last reading stays; its age says so.
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
+  /** Reads again, then asks Claude when the reading is old and was not asked for recently. */
+  async freshen(): Promise<void> {
+    await this.load();
+    if (this.stale() && Date.now() - this.#askedAt > USAGE_STALE_MS) await this.refresh();
+  }
 
   /** Reads them again. A failed read keeps the last one. */
   async load(): Promise<void> {

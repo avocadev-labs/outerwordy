@@ -9,7 +9,7 @@ use ow_core::{derive_stage, sigil, Config, Envelope, Project, SessionScanner, St
 use ow_core::ask::{self, AskMode};
 use ow_core::digest::{self, DigestKind};
 use ow_core::patch::split_envelopes;
-use ow_core::{discover, github, repo, session_state, update, usage, write};
+use ow_core::{discover, github, repo, session_state, terms, update, usage, write};
 
 const HELP: &str = "ow — outerwordy from the terminal
 
@@ -105,8 +105,14 @@ fn statusline(raw: &[String]) {
     let mut text = String::new();
     let _ = std::io::stdin().read_to_string(&mut text);
     let payload = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
-    if let Some(term) = raw.iter().position(|a| a == "--term").and_then(|i| raw.get(i + 1)) {
+    let term = raw.iter().position(|a| a == "--term").and_then(|i| raw.get(i + 1));
+    if let Some(term) = term {
         let _ = session_state::record_shown(&session_state::dir(), term, &payload);
+    }
+    // A session started before the last account switch still reports the old account's limits.
+    let started = term.and_then(|id| terms::load(&terms::registry_path()).into_iter().find(|t| &t.id == id)).map(|t| t.created_at);
+    if !usage::current_login(started, usage::since(&usage::account_file())) {
+        return;
     }
     if let Ok(line) = usage::record(&usage::file(), &payload) {
         println!("{line}");

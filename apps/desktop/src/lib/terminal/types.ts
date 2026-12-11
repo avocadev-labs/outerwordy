@@ -130,6 +130,8 @@ export interface Limits {
   fiveHour: UsageWindow | null;
   sevenDay: UsageWindow | null;
   at: string | null;
+  /** The account a refresh read them under; null when a session reported them. */
+  account: string | null;
 }
 
 export interface Account {

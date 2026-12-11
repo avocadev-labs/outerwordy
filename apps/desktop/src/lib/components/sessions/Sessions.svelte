@@ -22,6 +22,8 @@
   import { outsideRows, removeOutside, type OutsideRow } from "./outsideRows";
   import SessionRow from "./SessionRow.svelte";
   import SessionSide from "./SessionSide.svelte";
+  import NextStepBar from "./NextStepBar.svelte";
+  import SessionStrip from "./SessionStrip.svelte";
   import UsagePanel from "./UsagePanel.svelte";
 
   // Grouped by what each session needs from the person, most urgent first.
@@ -35,6 +37,10 @@
   let tab = $state<Tab>("claude");
   /** What is typed in the rail's search; empty shows every session. */
   let query = $state("");
+  /** The hidden rail laid over the terminal for a moment, opened from the strip. */
+  let peek = $state(false);
+  const stripNeeds = $derived(rowsOf("needs"));
+  const stripRunning = $derived(rowsOf("running"));
 
   /** Whether a session is found by the search: its app, its goal or the conversation shown. */
   function found(term: Term): boolean {
@@ -80,6 +86,7 @@
 
   function pick(group: string, id: string) {
     if (bulk.choosing(group)) return bulk.toggle(id);
+    peek = false;
     terms.focus(id);
     tab = "claude";
     const term = terms.byId(id);
@@ -138,7 +145,10 @@
   </div>
 {:else}
   <div class="sx" class:bare={nav.railHidden} class:side={!nav.sideHidden}>
-    <aside class="rail" hidden={nav.railHidden}>
+    {#if nav.railHidden && peek}
+      <button class="shade" aria-label={t("close")} onclick={() => (peek = false)}></button>
+    {/if}
+    <aside class="rail" class:over={nav.railHidden} hidden={nav.railHidden && !peek}>
       <UsagePanel />
       <input
         class="search"
@@ -147,7 +157,7 @@
         placeholder={t("sessions.search")}
         aria-label={t("sessions.search")}
         bind:value={query}
-        onkeydown={(e) => e.key === "Escape" && (query = "")}
+        onkeydown={(e) => e.key === "Escape" && ((query = ""), (peek = false))}
       />
       {#each groups as group (group.mood)}
         {@const list = itemsOf(group.mood)}
@@ -207,6 +217,16 @@
       >
     </aside>
     <section class="main">
+      {#if nav.railHidden}
+        <SessionStrip
+          needs={stripNeeds}
+          running={stripRunning}
+          shownId={shown.id}
+          more={terms.list.length - stripNeeds.length - stripRunning.length}
+          onpick={(id) => pick("strip", id)}
+          onmore={() => (peek = true)}
+        />
+      {/if}
       <div class="head2">
         <button
           class="btn quiet sm railbtn"
@@ -278,6 +298,9 @@
           {#key shown.id}<NotesPane id={shown.id} />{/key}
         </div>
       {/if}
+      {#if nav.sideHidden}
+        {#key shown.id}<NextStepBar term={shown} onterminal={toTerminal} />{/key}
+      {/if}
     </section>
     {#if !nav.sideHidden}
       {#key shown.id}<SessionSide term={shown} onterminal={toTerminal} />{/key}
@@ -291,6 +314,26 @@
     display: grid;
     grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
     min-block-size: 0;
+  }
+  .sx {
+    position: relative;
+  }
+  /* Hidden, the rail comes back over the terminal instead of beside it. */
+  .rail.over {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 21;
+    inline-size: min(320px, 90%);
+    background: var(--bg);
+    box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
+  }
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    cursor: default;
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
   }
   .sx.bare {
     grid-template-columns: minmax(0, 1fr);
