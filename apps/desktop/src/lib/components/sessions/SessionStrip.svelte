@@ -11,6 +11,8 @@
     needs: Term[];
     /** Sessions Claude is working in. */
     running: Term[];
+    /** The session on screen when it is in neither list, so the strip still names it. */
+    other: Term | null;
     /** The id of the session on screen. */
     shownId: string;
     /** How many sessions the strip leaves out. */
@@ -20,7 +22,7 @@
     /** Opens the whole sessions list. */
     onmore: () => void;
   }
-  let { needs, running, shownId, more, onpick, onmore }: Props = $props();
+  let { needs, running, other, shownId, more, onpick, onmore }: Props = $props();
 
   const name = (term: Term) =>
     terms.rowGoal(term) ?? field.find(terms.rowApp(term))?.project.title ?? t("sessions.noGoal");
@@ -53,6 +55,11 @@
       <i></i><bdi class="name">{name(term)}</bdi><span class="wait">{t("sessions.running")}</span>
     </button>
   {/each}
+  {#if other}
+    <button class="chip on" aria-current="true" onclick={() => onpick(other.id)}>
+      <i></i><bdi class="name">{name(other)}</bdi>
+    </button>
+  {/if}
   <span class="grow"></span>
   <button class="chip all" title={t("strip.all.title")} onclick={onmore}>
     {more ? t("strip.more", { n: more }) : t("strip.all")} ▾
@@ -98,10 +105,17 @@
     color: var(--fg);
     background: var(--dim);
   }
+  .chip {
+    --c: var(--fg3);
+  }
   .chip i {
     inline-size: 8px;
     block-size: 8px;
+    border-radius: 50%;
     background: var(--c);
+  }
+  .all {
+    box-shadow: inset 0 0 0 1px var(--line2);
   }
   .needs {
     --c: var(--amber);

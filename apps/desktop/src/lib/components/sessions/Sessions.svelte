@@ -73,6 +73,10 @@
   }
 
   const shown = $derived(terms.byId(terms.current) ?? terms.needing[0] ?? terms.list[0] ?? null);
+  /** The session on screen when the strip would not name it: a resting or a ready one. */
+  const stripOther = $derived(
+    shown && ![...stripNeeds, ...stripRunning].some((term) => term.id === shown.id) ? shown : null,
+  );
   const view = $derived(shown ? field.find(terms.shownApp(shown)) : undefined);
   const advised = $derived(shown ? advice(shown) : null);
   const thousands = $derived(Math.round((shown?.state?.contextTokens ?? 0) / 1000));
@@ -222,7 +226,8 @@
           needs={stripNeeds}
           running={stripRunning}
           shownId={shown.id}
-          more={terms.list.length - stripNeeds.length - stripRunning.length}
+          other={stripOther}
+          more={terms.list.length - stripNeeds.length - stripRunning.length - (stripOther ? 1 : 0)}
           onpick={(id) => pick("strip", id)}
           onmore={() => (peek = true)}
         />
@@ -235,8 +240,9 @@
           aria-expanded={!nav.railHidden}
           onclick={() => nav.toggleRail()}>{nav.railHidden ? "»" : "«"} <kbd>⌘\</kbd></button
         >
-        <Monster {view} mood={moodOf(shown)} px={5} />
-        <div class="title">
+        <Monster {view} mood={moodOf(shown)} px={nav.railHidden ? 3 : 5} />
+        <!-- The strip names the session when the rail is hidden, so the row keeps the creature. -->
+        <div class="title" class:gone={nav.railHidden}>
           <span class="mono"
             ><bdi>{view?.project.title ?? (terms.shownApp(shown) || t("sessions.noApp"))}</bdi
             ></span
@@ -405,6 +411,11 @@
     flex: 1;
     min-inline-size: 180px;
     display: grid;
+  }
+  .title.gone {
+    visibility: hidden;
+    block-size: 0;
+    min-inline-size: 0;
   }
   .title b {
     font-size: 17px;
