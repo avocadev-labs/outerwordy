@@ -33,7 +33,6 @@ const same = (a: Place, b: Place): boolean =>
 
 /** Where the window is and how it got there. Knows ids only; the data lives in the field store. */
 const RAIL_KEY = "ow.sessions.railHidden";
-const SIDE_KEY = "ow.sessions.sideHidden";
 
 function saveFlag(key: string, on: boolean): void {
   try {
@@ -53,9 +52,6 @@ function readFlag(key: string, fallback = false): boolean {
   }
 }
 
-/** Below this width the session panel starts hidden, so the terminal keeps the room. */
-const NARROW_PX = 1100;
-
 class NavStore {
   /** Places visited, oldest first; `cursor` points at the one on screen. */
   private history = $state<Place[]>([{ screen: HOME }]);
@@ -71,19 +67,11 @@ class NavStore {
   viewer = $state<string | null>(null);
   /** Whether the Sessions rail is tucked away, so the terminal takes the whole width. */
   railHidden = $state(readFlag(RAIL_KEY));
-  /** Whether the session panel is tucked away; the button alone decides, at any width. */
-  sideHidden = $state(readFlag(SIDE_KEY, window.innerWidth < NARROW_PX));
 
   /** Shows or hides the Sessions rail; remembered on this Mac. */
   toggleRail(): void {
     this.railHidden = !this.railHidden;
     saveFlag(RAIL_KEY, this.railHidden);
-  }
-
-  /** Shows or hides the selected session's panel on the right; remembered on this Mac. */
-  toggleSide(): void {
-    this.sideHidden = !this.sideHidden;
-    saveFlag(SIDE_KEY, this.sideHidden);
   }
 
   /** The place on screen. */

@@ -10,7 +10,6 @@
   import Avatar from "../shared/Avatar.svelte";
   import Bell from "./Bell.svelte";
   import MoreMenu from "./MoreMenu.svelte";
-  import UsageChip from "./UsageChip.svelte";
 
   const me = $derived(field.today?.me);
   const others = $derived(field.today?.others ?? []);
@@ -85,7 +84,6 @@
         : t("claudeUpdate.get", { v: claudeUpdate.available.latest })}
     </button>
   {/if}
-  <UsageChip />
   <button class="btn sm" aria-label={t("new.button")} onclick={() => (nav.overlay = "new")}
     >+ <span class="lbl">{t("new.button")}</span> <kbd>⌘N</kbd></button
   >

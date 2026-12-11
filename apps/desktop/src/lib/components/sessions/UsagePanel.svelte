@@ -8,17 +8,11 @@
   import { CONTEXT_FULL, HEAVY_MAX, USAGE_GROUP, type AuthAction } from "$lib/terminal/constants";
   import type { UsageWindow } from "$lib/terminal/types";
 
-  interface Props {
-    /** Always open, with no Hide: the card under the top bar's chip. */
-    pinned?: boolean;
-  }
-  let { pinned = false }: Props = $props();
-
   const account = $derived(usage.view.account);
   const limits = $derived(usage.view.limits);
   const plan = $derived(account?.plan?.replaceAll("_", " "));
   /** Hidden: one line with the account and what is left, folded like a rail section. */
-  const hidden = $derived(!pinned && rail.isFolded(USAGE_GROUP));
+  const hidden = $derived(rail.isFolded(USAGE_GROUP));
 
   const meters = $derived<{ label: Key; window: UsageWindow | null }[]>([
     { label: "usage.session", window: limits?.fiveHour ?? null },
@@ -72,13 +66,11 @@
         {/each}
       </span>
     {/if}
-    {#if !pinned}
-      <button
-        class="link fold"
-        title={t(hidden ? "usage.show.title" : "usage.hide.title")}
-        onclick={() => rail.toggle(USAGE_GROUP)}>{t(hidden ? "usage.show" : "usage.hide")}</button
-      >
-    {/if}
+    <button
+      class="link fold"
+      title={t(hidden ? "usage.show.title" : "usage.hide.title")}
+      onclick={() => rail.toggle(USAGE_GROUP)}>{t(hidden ? "usage.show" : "usage.hide")}</button
+    >
   </header>
   {#if !hidden}
     <nav class="auth">

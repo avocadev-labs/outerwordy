@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import { t, type Key } from "$lib/i18n/index.svelte";
   import { bulk } from "$lib/stores/bulk.svelte";
   import { field } from "$lib/stores/field.svelte";
@@ -21,9 +20,6 @@
   import OutsideRowItem from "./OutsideRowItem.svelte";
   import { outsideRows, removeOutside, type OutsideRow } from "./outsideRows";
   import SessionRow from "./SessionRow.svelte";
-  import SessionSide from "./SessionSide.svelte";
-  import NextStepBar from "./NextStepBar.svelte";
-  import SessionStrip from "./SessionStrip.svelte";
   import UsagePanel from "./UsagePanel.svelte";
 
   // Grouped by what each session needs from the person, most urgent first.
@@ -37,10 +33,6 @@
   let tab = $state<Tab>("claude");
   /** What is typed in the rail's search; empty shows every session. */
   let query = $state("");
-  /** The hidden rail laid over the terminal for a moment, opened from the strip. */
-  let peek = $state(false);
-  const stripNeeds = $derived(rowsOf("needs"));
-  const stripRunning = $derived(rowsOf("running"));
 
   /** Whether a session is found by the search: its app, its goal or the conversation shown. */
   function found(term: Term): boolean {
@@ -73,10 +65,6 @@
   }
 
   const shown = $derived(terms.byId(terms.current) ?? terms.needing[0] ?? terms.list[0] ?? null);
-  /** The session on screen when the strip would not name it: a resting or a ready one. */
-  const stripOther = $derived(
-    shown && ![...stripNeeds, ...stripRunning].some((term) => term.id === shown.id) ? shown : null,
-  );
   const view = $derived(shown ? field.find(terms.shownApp(shown)) : undefined);
   const advised = $derived(shown ? advice(shown) : null);
   const thousands = $derived(Math.round((shown?.state?.contextTokens ?? 0) / 1000));
@@ -90,18 +78,10 @@
 
   function pick(group: string, id: string) {
     if (bulk.choosing(group)) return bulk.toggle(id);
-    peek = false;
     terms.focus(id);
     tab = "claude";
     const term = terms.byId(id);
     if (term && terms.wandered(term)) void terms.reattach(term);
-  }
-
-  /** The next-step button points at the terminal: bring it forward with the cursor in it. */
-  async function toTerminal() {
-    tab = "claude";
-    await tick();
-    document.querySelector<HTMLElement>(".pane .xterm-helper-textarea")?.focus();
   }
 
   /** Claude's agents not open here, by section, and everything that ended. */
@@ -148,11 +128,8 @@
     </div>
   </div>
 {:else}
-  <div class="sx" class:bare={nav.railHidden} class:side={!nav.sideHidden}>
-    {#if nav.railHidden && peek}
-      <button class="shade" aria-label={t("close")} onclick={() => (peek = false)}></button>
-    {/if}
-    <aside class="rail" class:over={nav.railHidden} hidden={nav.railHidden && !peek}>
+  <div class="sx" class:bare={nav.railHidden}>
+    <aside class="rail" hidden={nav.railHidden}>
       <UsagePanel />
       <input
         class="search"
@@ -161,7 +138,7 @@
         placeholder={t("sessions.search")}
         aria-label={t("sessions.search")}
         bind:value={query}
-        onkeydown={(e) => e.key === "Escape" && ((query = ""), (peek = false))}
+        onkeydown={(e) => e.key === "Escape" && (query = "")}
       />
       {#each groups as group (group.mood)}
         {@const list = itemsOf(group.mood)}
@@ -221,17 +198,6 @@
       >
     </aside>
     <section class="main">
-      {#if nav.railHidden}
-        <SessionStrip
-          needs={stripNeeds}
-          running={stripRunning}
-          shownId={shown.id}
-          other={stripOther}
-          more={terms.list.length - stripNeeds.length - stripRunning.length - (stripOther ? 1 : 0)}
-          onpick={(id) => pick("strip", id)}
-          onmore={() => (peek = true)}
-        />
-      {/if}
       <div class="head2">
         <button
           class="btn quiet sm railbtn"
@@ -240,9 +206,8 @@
           aria-expanded={!nav.railHidden}
           onclick={() => nav.toggleRail()}>{nav.railHidden ? "»" : "«"} <kbd>⌘\</kbd></button
         >
-        <Monster {view} mood={moodOf(shown)} px={nav.railHidden ? 3 : 5} />
-        <!-- The strip names the session when the rail is hidden, so the row keeps the creature. -->
-        <div class="title" class:gone={nav.railHidden}>
+        <Monster {view} mood={moodOf(shown)} px={5} />
+        <div class="title">
           <span class="mono"
             ><bdi>{view?.project.title ?? (terms.shownApp(shown) || t("sessions.noApp"))}</bdi
             ></span
@@ -250,13 +215,6 @@
           <b dir="auto">{terms.shownGoal(shown) ?? t("sessions.noGoal")}</b>
         </div>
         <MemoryMeter term={shown} />
-        <button
-          class="btn quiet sm railbtn"
-          title={t(nav.sideHidden ? "side.panel.show" : "side.panel.hide")}
-          aria-label={t(nav.sideHidden ? "side.panel.show" : "side.panel.hide")}
-          aria-expanded={!nav.sideHidden}
-          onclick={() => nav.toggleSide()}>{nav.sideHidden ? "«" : "»"}</button
-        >
       </div>
       {#if advised}
         <p class="tip">
@@ -304,13 +262,7 @@
           {#key shown.id}<NotesPane id={shown.id} />{/key}
         </div>
       {/if}
-      {#if nav.sideHidden}
-        {#key shown.id}<NextStepBar term={shown} onterminal={toTerminal} />{/key}
-      {/if}
     </section>
-    {#if !nav.sideHidden}
-      {#key shown.id}<SessionSide term={shown} onterminal={toTerminal} />{/key}
-    {/if}
   </div>
 {/if}
 
@@ -321,34 +273,8 @@
     grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
     min-block-size: 0;
   }
-  .sx {
-    position: relative;
-  }
-  /* Hidden, the rail comes back over the terminal instead of beside it. */
-  .rail.over {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: 21;
-    inline-size: min(320px, 90%);
-    background: var(--bg);
-    box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
-  }
-  .shade {
-    position: absolute;
-    inset: 0;
-    z-index: 20;
-    cursor: default;
-    background: color-mix(in srgb, var(--bg) 55%, transparent);
-  }
   .sx.bare {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .sx.side {
-    grid-template-columns: minmax(230px, 300px) minmax(0, 1fr) minmax(240px, 320px);
-  }
-  .sx.bare.side {
-    grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
   }
   /* The rail's own display rule would otherwise beat the hidden attribute. */
   .rail[hidden] {
@@ -411,11 +337,6 @@
     flex: 1;
     min-inline-size: 180px;
     display: grid;
-  }
-  .title.gone {
-    visibility: hidden;
-    block-size: 0;
-    min-inline-size: 0;
   }
   .title b {
     font-size: 17px;
@@ -484,19 +405,7 @@
     color: var(--fg2);
     max-inline-size: 46ch;
   }
-  /* Narrow: both side columns shrink so the terminal keeps the room. The panel still follows
-     its button; hiding it here made « do nothing. */
-  @media (max-width: 1100px) {
-    .sx.side {
-      grid-template-columns: minmax(190px, 230px) minmax(0, 1fr) minmax(200px, 240px);
-    }
-    .sx.bare.side {
-      grid-template-columns: minmax(0, 1fr) minmax(200px, 240px);
-    }
-  }
   @media (max-width: 760px) {
-    .sx.side,
-    .sx.bare.side,
     .sx {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
@@ -505,11 +414,6 @@
       border-inline-end: 0;
       border-block-end: 1px solid var(--line);
       max-block-size: 34vh;
-    }
-    .sx > :global(.side) {
-      border-inline-start: 0;
-      border-block-start: 1px solid var(--line);
-      max-block-size: 30vh;
     }
   }
 </style>

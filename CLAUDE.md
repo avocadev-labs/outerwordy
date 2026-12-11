@@ -97,12 +97,8 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   and their pane only runs `claude attach`, so a row keeps its identity: after ← inside Claude took
   the pane elsewhere, clicking the row attaches it back (`term_reattach`). A folder Claude has not
   trusted starts the old way. Plan for the rest: `docs/DECISIONS.md` 2026-12-05.
-- **The session panel on the right** (`components/sessions/SessionSide.svelte`, logic in
-  `sessionSide.ts`) follows the selected session: one glowing pink next-step button, then what
-  we're on (Handover) and where it stands (plan steps). The step is, first match wins: Claude
-  waiting (hooks), the notes' "Next for you" line, uncommitted then unpushed work
-  (`repo::unsaved`), the first "Only a person can test" item, else Daily moves. » or « hides or shows it at any width,
-  and it starts hidden under 1100 px (narrower columns there).
+- **No session panel on the right** (Dor, 2026-12-11): the Sessions screen is the rail and the
+  terminal. The notes' "Next for you" line is read in the Notes tab.
 - **Only reading buttons under the terminal.** The terminal is the real Claude Code; anything the
   person can type there does not get a button. Compact and Fresh start are the exception because
   the app knows when they are due (`advice` in `lib/terminal/describe.ts`).
@@ -117,13 +113,7 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   A reading shows its age and goes amber past 10 minutes; Refresh (`usage::probe`, also on window
   focus when the reading is old) asks with one tiny `claude -p` request on haiku and tags the
   reading with the account. `ow statusline` drops readings from a session started before the
-  last account switch. The top bar's chip (`shell/UsageChip.svelte`) shows both limits on every
-  screen and opens the same card.
-- **Hidden sidebars leave one line each.** With the rail hidden (⌘\), `SessionStrip.svelte` lists
-  the sessions that need you or are working above the terminal, and its last button lays the
-  whole rail over the terminal. With the session panel hidden, `NextStepBar.svelte` holds the
-  next step, the handover line and the plan count under the terminal; its last button opens the
-  panel above it. Both panels and the line share `sideWatch.svelte.ts`.
+  last account switch.
 - **The Coach makes no model call.** `coach.rs` counts phrases in `~/.claude/history.jsonl`, looks
   for `CLAUDE.md` files and offers a supervisor session when an app has 3+ sessions open. A
   retyped role becomes subagents: general ones go to alina-infra by PR, app ones stay in the app. An accepted habit leaves `<!-- outerwordy:<id> -->` in the global
