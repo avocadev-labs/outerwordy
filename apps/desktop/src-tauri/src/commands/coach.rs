@@ -1,5 +1,7 @@
 //! The Coach's scan, for the window: what on this Mac is worth setting up in Claude.
 
+use std::path::Path;
+
 use ow_core::coach::{self, App, Finding};
 use ow_core::terms::{self, TermKind};
 use ow_core::repo;
@@ -24,9 +26,24 @@ pub fn coach_scan(state: State<AppState>) -> CmdResult<Vec<Finding>> {
         .filter_map(|p| p.local_path.as_deref().map(|dir| App { id: p.id.clone(), dir: repo::expand_home(dir) }))
         .collect();
     let claude = dirs::home_dir().ok_or("no home folder")?.join(".claude");
+    refresh_shared_rules(&claude.join(GLOBAL_RULES));
     let mut found = coach::supervisors(open_sessions().iter().map(|t| (t.project.as_str(), t.goal.as_deref())));
     found.extend(coach::scan(&coach::text_of(&claude.join(HISTORY)), &coach::text_of(&claude.join(GLOBAL_RULES)), &apps));
     Ok(found)
+}
+
+/// When the global rules link into the shared config clone, pulls its merged `main` first: an
+/// accepted rule lands by pull request, and only a pull brings it to this Mac, both for Claude
+/// and for the scan, which knows a rule landed by its marker in this file.
+fn refresh_shared_rules(rules: &Path) {
+    let linked = std::fs::symlink_metadata(rules).is_ok_and(|meta| meta.file_type().is_symlink());
+    if !linked {
+        return;
+    }
+    let Ok(real) = std::fs::canonicalize(rules) else { return };
+    if let Some(dir) = real.parent() {
+        repo::fast_forward_main(dir);
+    }
 }
 
 /// The Claude sessions open in this window's terminals right now.

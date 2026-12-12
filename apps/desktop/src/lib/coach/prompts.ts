@@ -7,7 +7,7 @@ import type { AnalysisTask, Finding, HabitId } from "./types";
 
 /** How a session finds the shared config repo and what it must not do there. */
 const SHARED_CONFIG_LOOKUP = `the shared Claude config repo is the clone of the "alina-infra" marketplace listed in ~/.claude/plugins/known_marketplaces.json`;
-const SHARED_CONFIG = `Find the shared Claude config repo: read ~/.claude/plugins/known_marketplaces.json, take the "alina-infra" marketplace and use that clone. Its global/CLAUDE.md is what ~/.claude/CLAUDE.md links to. Work on a new branch in that clone, commit, push the branch and open a pull request. Do not merge it, and do not edit ~/.claude/CLAUDE.md directly. If you cannot find the clone, say so in one sentence and stop.`;
+const SHARED_CONFIG = `Find the shared Claude config repo: read ~/.claude/plugins/known_marketplaces.json, take the "alina-infra" marketplace and use that clone. Its global/CLAUDE.md is what ~/.claude/CLAUDE.md links to, so every Claude session on this Mac reads that clone's working copy: never switch its branch or edit files in it. Instead fetch origin, add a temporary git worktree of that clone on a new branch from origin/main, and do all the work there. Commit, push the branch and open a pull request that requests the other member listed in the clone's team.json as reviewer. Then remove the temporary worktree. Do not merge the pull request, and do not edit ~/.claude/CLAUDE.md directly. If you cannot find the clone, say so in one sentence and stop.`;
 
 /** The rule each habit becomes, as it should read in the shared CLAUDE.md. */
 const RULES: Record<HabitId, string> = {

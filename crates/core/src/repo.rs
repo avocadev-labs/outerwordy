@@ -63,6 +63,26 @@ pub fn unsaved(dir: &Path) -> Option<Unsaved> {
     Some(Unsaved { changed, ahead, branch: git(dir, &["branch", "--show-current"]) })
 }
 
+/// Brings the repo holding `dir` up to its remote `main`, but only when it sits on `main` with
+/// no tracked file changed, so work in progress there is never touched (a fast-forward refuses
+/// to overwrite untracked files by itself). Never asks for credentials and gives up on a
+/// stalled connection. Returns whether the pull ran and succeeded.
+pub fn fast_forward_main(dir: &Path) -> bool {
+    let on_main = git(dir, &["branch", "--show-current"]).as_deref() == Some("main");
+    if !on_main || git(dir, &["status", "--porcelain", "--untracked-files=no"]).is_some() {
+        return false;
+    }
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "credential.interactive=never", "-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=10"])
+        .args(["pull", "-q", "--ff-only", "origin", "main"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+        .output()
+        .is_ok_and(|out| out.status.success())
+}
+
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
     if !out.status.success() {
@@ -191,5 +211,34 @@ mod tests {
         fs::write(p.join("b.txt"), "b").unwrap();
         let u = unsaved(p).unwrap();
         assert_eq!((u.changed, u.ahead), (2, 0));
+    }
+
+    fn run(dir: &Path, args: &[&str]) {
+        let ok = Command::new("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(args).output().unwrap().status.success();
+        assert!(ok, "git {args:?}");
+    }
+
+    fn commit(dir: &Path, file: &str) {
+        fs::write(dir.join(file), file).unwrap();
+        run(dir, &["add", "."]);
+        run(dir, &["commit", "-q", "-m", file]);
+    }
+
+    #[test]
+    fn fast_forwards_only_a_clean_main() {
+        let root = tempfile::tempdir().unwrap();
+        let (origin, clone) = (root.path().join("origin"), root.path().join("clone"));
+        fs::create_dir(&origin).unwrap();
+        run(&origin, &["init", "-q", "-b", "main"]);
+        commit(&origin, "one");
+        run(root.path(), &["clone", "-q", origin.to_str().unwrap(), "clone"]);
+        commit(&origin, "two");
+        run(&clone, &["checkout", "-q", "-b", "work"]);
+        assert!(!fast_forward_main(&clone), "a branch is left alone");
+        run(&clone, &["checkout", "-q", "main"]);
+        fs::write(clone.join("one"), "edited").unwrap();
+        assert!(!fast_forward_main(&clone), "local edits are left alone");
+        run(&clone, &["checkout", "-q", "--", "one"]);
+        assert!(fast_forward_main(&clone) && clone.join("two").exists());
     }
 }
