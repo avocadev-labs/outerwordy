@@ -470,6 +470,11 @@ export const en = {
   "sessions.delete.ask": "Delete this session?",
   "sessions.delete.title": "Delete this session: Claude stops and it leaves every list",
   "sessions.search": "Search sessions",
+  "sessions.search.hint":
+    "Type to find a session. Switching between sessions happens in Claude's agents view in the terminal.",
+  "sessions.search.none": "No session matches.",
+  "sessions.agentsList.app": "Claude",
+  "sessions.agentsList.title": "Claude's agents · pick one to open it",
   "sessions.rail.hide": "Hide the sessions list",
   "sessions.rail.show": "Show the sessions list",
   "sessions.bulk.select": "Select…",

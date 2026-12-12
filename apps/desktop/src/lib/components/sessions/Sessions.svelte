@@ -1,10 +1,8 @@
 <script lang="ts">
   import { t, type Key } from "$lib/i18n/index.svelte";
-  import { bulk } from "$lib/stores/bulk.svelte";
   import { field } from "$lib/stores/field.svelte";
   import { nav } from "$lib/stores/nav.svelte";
   import { notToday } from "$lib/stores/notToday.svelte";
-  import { rail } from "$lib/stores/rail.svelte";
   import { matchesQuery } from "$lib/search";
   import { terms } from "$lib/stores/terms.svelte";
   import { advice, lastActive } from "$lib/terminal/describe";
@@ -13,12 +11,10 @@
   import MemoryMeter from "../terminal/MemoryMeter.svelte";
   import StatePill from "../terminal/StatePill.svelte";
   import TermPane from "../terminal/TermPane.svelte";
-  import GroupHead from "./GroupHead.svelte";
-  import MoreRows from "./MoreRows.svelte";
   import NotesPane from "./NotesPane.svelte";
   import OutsideGroup from "./OutsideGroup.svelte";
   import OutsideRowItem from "./OutsideRowItem.svelte";
-  import { outsideRows, removeOutside, type OutsideRow } from "./outsideRows";
+  import { outsideRows, type OutsideRow } from "./outsideRows";
   import SessionRow from "./SessionRow.svelte";
   import UsagePanel from "./UsagePanel.svelte";
 
@@ -40,22 +36,12 @@
     return matchesQuery(query, [app, field.find(app)?.project.title, terms.shownGoal(term)]);
   }
 
-  /** The rows of one rail section, newest activity first; a section holds none put aside today. */
-  function rowsOf(mood: Mood): Term[] {
-    return terms.list
-      .filter((term) => moodOf(term) === mood && !aside(term) && found(term))
-      .sort((a, b) => lastActive(b) - lastActive(a));
-  }
+  /** Whether the search holds text; the rail lists sessions only then. */
+  const searching = $derived(query.trim() !== "");
 
-  /** A session moved out of "Needs you" for today, while it still waits. */
-  function aside(term: Term): boolean {
-    return moodOf(term) === "needs" && notToday.has(term.id);
-  }
-
-  const asideRows = $derived(
-    terms.list
-      .filter((term) => aside(term) && found(term))
-      .sort((a, b) => lastActive(b) - lastActive(a)),
+  /** Open sessions the search finds, newest activity first. */
+  const foundTerms = $derived(
+    searching ? terms.list.filter(found).sort((a, b) => lastActive(b) - lastActive(a)) : [],
   );
 
   function moodOf(term: Term): Mood {
@@ -66,6 +52,8 @@
 
   const shown = $derived(terms.byId(terms.current) ?? terms.needing[0] ?? terms.list[0] ?? null);
   const view = $derived(shown ? field.find(terms.shownApp(shown)) : undefined);
+  /** Whether the terminal shows Claude's agents list rather than any one conversation. */
+  const onList = $derived(shown ? terms.onAgentsList(shown) : false);
   const advised = $derived(shown ? advice(shown) : null);
   const thousands = $derived(Math.round((shown?.state?.contextTokens ?? 0) / 1000));
 
@@ -76,8 +64,7 @@
     return () => (terms.onScreen = null);
   });
 
-  function pick(group: string, id: string) {
-    if (bulk.choosing(group)) return bulk.toggle(id);
+  function pick(id: string) {
     terms.focus(id);
     tab = "claude";
     const term = terms.byId(id);
@@ -87,24 +74,17 @@
   /** Claude's agents not open here, by section, and everything that ended. */
   const outside = $derived(outsideRows(query));
   const outsideOf = (mood: Mood): OutsideRow[] => outside.byMood[mood] ?? [];
+  /** Claude's agents and ended conversations the search finds, after the open sessions. */
+  const foundOutside = $derived(
+    searching ? [...groups.flatMap((group) => outsideOf(group.mood)), ...outside.done] : [],
+  );
 
-  /** A section's rows: sessions open here first, then Claude's agents in the same state. */
-  type Item =
-    { key: string; term: Term; row?: never } | { key: string; row: OutsideRow; term?: never };
-  function itemsOf(mood: Mood): Item[] {
-    return [
-      ...rowsOf(mood).map((term) => ({ key: term.id, term })),
-      ...outsideOf(mood).map((row) => ({ key: row.key, row })),
-    ];
-  }
-
-  /** Deletes the chosen rows: open sessions one by one (each rewrites the config), then agents. */
-  async function removeAll(mood: Mood, keys: string[]) {
-    for (const id of keys) {
-      const term = terms.byId(id);
-      if (term) await terms.remove(id, term.kind === "agent" ? id : null);
-    }
-    await removeOutside(outsideOf(mood).filter((row) => keys.includes(row.key)));
+  /** "Not today" for a waiting session found by the search, or bringing it back. */
+  function moveOf(term: Term, mood: Mood): { label: Key; run: () => void } | undefined {
+    if (mood !== "needs") return undefined;
+    return notToday.has(term.id)
+      ? { label: "sessions.notToday.back", run: () => notToday.back(term.id) }
+      : { label: "sessions.notToday.put", run: () => notToday.put(term.id) };
   }
 </script>
 
@@ -140,62 +120,31 @@
         bind:value={query}
         onkeydown={(e) => e.key === "Escape" && (query = "")}
       />
-      {#each groups as group (group.mood)}
-        {@const list = itemsOf(group.mood)}
-        {@const drawn = rail.page(group.mood, list, (item) => item.key === shown.id)}
-        {#if list.length}
-          <div class="grp tint" style="--c:var(--{group.color})">
-            <GroupHead
-              group={group.mood}
-              label={t(group.label)}
-              keys={list.map((item) => item.key)}
-              ondelete={(keys) => removeAll(group.mood, keys)}
+      {#if searching}
+        <div class="found">
+          {#each foundTerms as term (term.id)}
+            {@const mood = moodOf(term)}
+            <SessionRow
+              {term}
+              view={field.find(terms.rowApp(term))}
+              {mood}
+              on={term.id === shown.id && !terms.wandered(term)}
+              choosing={false}
+              chosen={false}
+              onpick={() => pick(term.id)}
+              move={moveOf(term, mood)}
             />
-            {#each drawn as { key, term, row } (key)}
-              {#if row}
-                <OutsideRowItem {row} group={group.mood} />
-              {:else if term}
-                <SessionRow
-                  {term}
-                  view={field.find(terms.rowApp(term))}
-                  mood={group.mood}
-                  on={term.id === shown.id && !terms.wandered(term)}
-                  choosing={bulk.choosing(group.mood)}
-                  chosen={bulk.has(term.id)}
-                  onpick={() => pick(group.mood, term.id)}
-                  move={group.mood === "needs"
-                    ? { label: "sessions.notToday.put", run: () => notToday.put(term.id) }
-                    : undefined}
-                />
-              {/if}
-            {/each}
-            <MoreRows group={group.mood} total={list.length} drawn={drawn.length} />
-          </div>
-        {/if}
-        {#if group.mood === "needs" && asideRows.length}
-          <details class="grp tint aside" style="--c:var(--fg3)">
-            <summary class="pixel"
-              ><span class="grow">{t("sessions.notToday")}</span>{asideRows.length}</summary
-            >
-            {#each asideRows as term (term.id)}
-              <SessionRow
-                {term}
-                view={field.find(terms.rowApp(term))}
-                mood="needs"
-                on={term.id === shown.id && !terms.wandered(term)}
-                choosing={false}
-                chosen={false}
-                onpick={() => pick("aside", term.id)}
-                move={{ label: "sessions.notToday.back", run: () => notToday.back(term.id) }}
-              />
-            {/each}
-          </details>
-        {/if}
-      {/each}
-      <OutsideGroup group="done" label={t("sessions.done")} color="fg3" rows={outside.done} />
-      <button class="btn ghost new" onclick={() => (nav.overlay = "new")}
-        >+ {t("new.button")} <kbd>⌘N</kbd></button
-      >
+          {/each}
+          {#each foundOutside as row (row.key)}
+            <OutsideRowItem {row} group="search" />
+          {/each}
+          {#if !foundTerms.length && !foundOutside.length}
+            <p class="hint">{t("sessions.search.none")}</p>
+          {/if}
+        </div>
+      {:else}
+        <p class="hint">{t("sessions.search.hint")}</p>
+      {/if}
     </aside>
     <section class="main">
       <div class="head2">
@@ -206,14 +155,22 @@
           aria-expanded={!nav.railHidden}
           onclick={() => nav.toggleRail()}>{nav.railHidden ? "»" : "«"} <kbd>⌘\</kbd></button
         >
-        <Monster {view} mood={moodOf(shown)} px={5} />
-        <div class="title">
-          <span class="mono"
-            ><bdi>{view?.project.title ?? (terms.shownApp(shown) || t("sessions.noApp"))}</bdi
-            ></span
-          >
-          <b dir="auto">{terms.shownGoal(shown) ?? t("sessions.noGoal")}</b>
-        </div>
+        {#if onList}
+          <Monster view={undefined} mood={moodOf(shown)} px={5} list />
+          <div class="title">
+            <span class="mono">{t("sessions.agentsList.app")}</span>
+            <b>{t("sessions.agentsList.title")}</b>
+          </div>
+        {:else}
+          <Monster {view} mood={moodOf(shown)} px={5} />
+          <div class="title">
+            <span class="mono"
+              ><bdi>{view?.project.title ?? (terms.shownApp(shown) || t("sessions.noApp"))}</bdi
+              ></span
+            >
+            <b dir="auto">{terms.shownGoal(shown) ?? t("sessions.noGoal")}</b>
+          </div>
+        {/if}
         <MemoryMeter term={shown} />
       </div>
       {#if advised}
@@ -300,24 +257,16 @@
     font-size: 13px;
     box-shadow: inset 0 0 0 1px var(--line2);
   }
-  .grp {
-    border-radius: 12px;
-    padding: 9px;
+  .found {
     display: flex;
     flex-direction: column;
     gap: 7px;
   }
-  .aside summary {
-    display: flex;
+  .hint {
     margin: 0;
-    color: var(--c);
-    cursor: pointer;
-  }
-  .aside[open] summary {
-    margin-block-end: 2px;
-  }
-  .new {
-    justify-content: center;
+    font-size: 12px;
+    color: var(--fg3);
+    line-height: 1.45;
   }
   .main {
     min-inline-size: 0;

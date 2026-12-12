@@ -1,6 +1,12 @@
 import * as api from "$lib/terminal/api";
 import { COMPACT_COMMAND, ENTER_AFTER_MS, FRESH_PROMPT, KEY_ENTER } from "$lib/terminal/constants";
-import { agentKey, shownAgent } from "$lib/terminal/agentScreen";
+import {
+  agentKey,
+  attachedName,
+  onAgentsList,
+  sameName,
+  shownAgent,
+} from "$lib/terminal/agentScreen";
 import { activityOf, needLine } from "$lib/terminal/describe";
 import { t } from "$lib/i18n/index.svelte";
 import { field } from "$lib/stores/field.svelte";
@@ -13,6 +19,12 @@ const URGENCY = { needs: 0, running: 1, idle: 2, ended: 3 } as const;
 
 /** What a session is called: its conversation's name once it has one, else its first words. */
 const named = (term: Term): string | null => term.title ?? term.goal ?? null;
+
+/** A copy of a by-term record with one entry set, or taken out when `value` is `null`. */
+function withEntry<T>(record: Record<string, T>, id: string, value: T | null): Record<string, T> {
+  const rest = Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+  return value === null ? rest : { ...rest, [id]: value };
+}
 
 /** The terminals this Mac has open and what each Claude session is doing. */
 class TermStore {
@@ -29,6 +41,10 @@ class TermStore {
   private turnEnded = $state<Record<string, boolean>>({});
   /** The agent a pane was switched to inside Claude's agents view (`agentKey`), by term id. */
   private agentShown = $state<Record<string, string>>({});
+  /** The conversation name a pane's screen shows now, by term id; truest word for the title. */
+  private screenName = $state<Record<string, string>>({});
+  /** Panes showing Claude's agents list itself, by term id. */
+  private listShown = $state<Record<string, true>>({});
   /** Bumped when a pane is pointed back at its own agent, so its terminal reconnects. */
   reattached = $state<Record<string, number>>({});
   /** Sessions whose finished turn the person has not looked at yet. */
@@ -129,9 +145,9 @@ class TermStore {
   /** Points a pane that wandered off back at its own agent. */
   async reattach(term: Term): Promise<void> {
     await this.attempt(() => api.termReattach(term.id));
-    this.agentShown = Object.fromEntries(
-      Object.entries(this.agentShown).filter(([id]) => id !== term.id),
-    );
+    this.agentShown = withEntry(this.agentShown, term.id, null);
+    this.screenName = withEntry(this.screenName, term.id, null);
+    this.listShown = withEntry(this.listShown, term.id, null);
     this.reattached[term.id] = (this.reattached[term.id] ?? 0) + 1;
   }
 
@@ -179,16 +195,27 @@ class TermStore {
    * in Claude's agents view, or the session's own conversation again.
    */
   readAgentScreen(term: Term, lines: string[]): void {
+    const list = onAgentsList(lines);
+    if (list !== (this.listShown[term.id] === true)) {
+      this.listShown = withEntry(this.listShown, term.id, list ? true : null);
+    }
+    const name = list ? null : attachedName(lines);
+    if (name !== (this.screenName[term.id] ?? null)) {
+      this.screenName = withEntry(this.screenName, term.id, name);
+    }
+    if (list) return;
     const seen = shownAgent(lines, this.agents, this.shownAgent(term));
     if (!seen || (seen === "none" && term.kind !== "claude")) return;
     const ownSession = term.kind === "claude" ? (term.state?.sessionId ?? term.id) : null;
     const own = seen === "none" || (seen.sessionId !== null && seen.sessionId === ownSession);
     const next = own ? null : agentKey(seen);
     if (next === (this.agentShown[term.id] ?? null)) return;
-    const rest = Object.fromEntries(
-      Object.entries(this.agentShown).filter(([id]) => id !== term.id),
-    );
-    this.agentShown = next ? { ...rest, [term.id]: next } : rest;
+    this.agentShown = withEntry(this.agentShown, term.id, next);
+  }
+
+  /** Whether a pane shows Claude's agents list, where no one conversation is on screen. */
+  onAgentsList(term: Term): boolean {
+    return this.listShown[term.id] === true;
   }
 
   /** Whether a conversation is on screen in one of this window's terminals. */
@@ -222,7 +249,10 @@ class TermStore {
   /** What the conversation a terminal shows now is for. */
   shownGoal(term: Term): string | null {
     const switched = this.switchedTo(term);
-    return switched ? switched.title : named(term);
+    const known = switched ? switched.title : named(term);
+    // The name on screen wins when what we know is a different conversation's (a stale switch).
+    const onScreen = this.screenName[term.id];
+    return onScreen && !(known && sameName(known, onScreen)) ? onScreen : known;
   }
 
   /** Claude sessions stopped on something only the person can give, minus those put aside today. */

@@ -45,13 +45,16 @@ docs/            PLAN.md (next version), DECISIONS.md, CONTRACT.md, FIRST-RUN.md
 
 ## Screens
 
-Sessions is home: a rail of sessions grouped by what each needs (creature = the app, its mood =
-the session's state), the real Claude terminal, a Notes tab, Compact and Fresh start beside the
+Sessions is home: a rail with the account panel and a search (matching sessions list only while it
+holds text; switching happens in Claude's own agents view), the real Claude terminal whose title
+follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;
+creature = the app, a grey stray for no app, its mood = the session's state), a Notes tab, Compact and Fresh start beside the
 memory meter, and three reading buttons under the terminal. ⌘A in the terminal copies Claude's
 latest answer word for word, read from the transcript (`digest::last_answer`). The rail opens with the signed-in
 account, the plan's 5-hour and weekly limits and "what uses the most" (open sessions by memory);
-each rail section has Select for deleting several sessions at once, folds from its header
-(remembered) and draws 8 rows at a time with "Show N more" (`stores/rail.svelte.ts`); a row in Needs you can go to a collapsed "Not today" under it (no alerts until tomorrow or until it works again, `stores/notToday.svelte.ts`), and a search box filters them all (older ended conversations too while it holds text). « or ⌘\ hides the rail. The top bar holds Sessions, Daily
+a waiting session found by search can go to "Not today" (no alerts until tomorrow or until it
+works again, `stores/notToday.svelte.ts`). With no session open, the empty screen lists Claude's
+agents by section (Select, fold, "Show N more": `stores/rail.svelte.ts`). « or ⌘\ hides the rail. The top bar holds Sessions, Daily
 moves (Today: pick projects, Claude drafts their moves), Apps (category chips on top filter the lanes, from each project's free-text `category`; Analyze apps and Add idea
 from chat), Optimize Claude (the Coach) and Hatchery, the bell and New session; Review, Discover,
 List and Settings are behind ≡. × on a session deletes it (stops a background agent too); "no

@@ -10,6 +10,16 @@ const NAMED_BORDER = /^─{3,} (.+?) ─+$/;
 /** The footer's pointer to the agents view: `← 5 agents`, `← 1 agent` or `← for agents`. */
 const BACK_TO_AGENTS = /← (?:\d+ agents?|for agents)\b/;
 
+/** The agents view's count line: `2 working · 1 completed`, `1 completed`. */
+const AGENTS_COUNT =
+  /^\d+ (?:working|completed|blocked|waiting|idle|stopped|failed|needs input)(?: · \d+ [a-z ]+)*$/;
+
+/** Whether the screen is Claude's agents list itself (after ←), not any one conversation. */
+export function onAgentsList(lines: string[]): boolean {
+  if (lines.some((line) => BACK_TO_AGENTS.test(line))) return false;
+  return lines.some((line) => AGENTS_COUNT.test(line.trim()));
+}
+
 /** The agent name an attached screen shows, or `null` when the screen is not an agent's. */
 export function attachedName(lines: string[]): string | null {
   if (!lines.some((line) => BACK_TO_AGENTS.test(line))) return null;
@@ -21,7 +31,7 @@ export function attachedName(lines: string[]): string | null {
 }
 
 /** Whether a name on screen is this agent's; a long name Claude cut short ends in "…". */
-function sameName(agentName: string, onScreen: string): boolean {
+export function sameName(agentName: string, onScreen: string): boolean {
   if (!onScreen.endsWith("…")) return agentName === onScreen;
   return agentName.startsWith(onScreen.slice(0, -1).trimEnd());
 }
