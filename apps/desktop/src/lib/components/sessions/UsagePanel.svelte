@@ -40,8 +40,8 @@
 
   const heavy = $derived(
     terms.list
-      .filter((term) => term.alive && (term.state?.contextTokens ?? 0) > 0)
-      .sort((a, b) => (b.state?.contextTokens ?? 0) - (a.state?.contextTokens ?? 0))
+      .filter((term) => term.alive && terms.tokens(term) > 0)
+      .sort((a, b) => terms.tokens(b) - terms.tokens(a))
       .slice(0, HEAVY_MAX),
   );
 </script>
@@ -118,10 +118,12 @@
       <summary>{t("usage.heavy")}</summary>
       <p class="note">{t("usage.heavy.sub")}</p>
       {#each heavy as term (term.id)}
-        {@const tokens = term.state?.contextTokens ?? 0}
+        {@const tokens = terms.tokens(term)}
         <button class="heavy" onclick={() => terms.focus(term.id)}>
           <span class="name" dir="auto"
-            >{term.goal ?? field.find(term.project)?.project.title ?? t("sessions.noGoal")}</span
+            >{terms.shownGoal(term) ??
+              field.find(terms.shownApp(term))?.project.title ??
+              t("sessions.noGoal")}</span
           >
           <bdi class="k" dir="ltr">{Math.round(tokens / 1000)}k</bdi>
           <span class="bar" style="--c:var(--cyan)"

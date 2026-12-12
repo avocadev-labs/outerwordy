@@ -31,7 +31,7 @@
     if (!term) return t("alert.coach.sub", { n: coach.open.length });
     const app = field.find(term.project)?.project.title ?? term.project;
     if (alert.kind === "long")
-      return `${app} · ${t("alert.long.sub", { k: Math.round((term.state?.contextTokens ?? 0) / 1000) })}`;
+      return `${app} · ${t("alert.long.sub", { k: Math.round(terms.tokens(term) / 1000) })}`;
     return [app, needLine(term) || term.goal].filter(Boolean).join(" · ");
   }
 

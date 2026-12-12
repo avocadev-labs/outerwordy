@@ -37,7 +37,7 @@
       (mood === "running" && term.state?.tool) ||
       t(term.alive ? MOOD_LINE[mood] : "sessions.line.ended"),
   );
-  const tokens = $derived(term.state?.contextTokens ?? 0);
+  const tokens = $derived(terms.tokens(term));
 </script>
 
 <div class="srow" class:on class:chosen>
@@ -50,7 +50,7 @@
       <b dir="auto">{terms.rowGoal(term) ?? t("sessions.noGoal")}</b>
       <span class="line" dir="auto">{line}</span>
     </span>
-    {#if advice(term)}
+    {#if advice(term, tokens)}
       <span class="pill" style="--c:var(--amber)"
         ><bdi dir="ltr">{Math.round(tokens / 1000)}k</bdi></span
       >

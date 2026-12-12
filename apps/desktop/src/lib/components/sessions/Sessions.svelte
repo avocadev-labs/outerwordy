@@ -59,8 +59,8 @@
   const notesId = $derived(shown ? terms.notesOwner(shown) : null);
   /** A pane started here has a Notes tab; so does any pane showing a session started here. */
   const hasNotesTab = $derived(shown?.kind === "claude" || notesId !== null);
-  const advised = $derived(shown ? advice(shown) : null);
-  const thousands = $derived(Math.round((shown?.state?.contextTokens ?? 0) / 1000));
+  const advised = $derived(shown ? advice(shown, terms.tokens(shown)) : null);
+  const thousands = $derived(Math.round((shown ? terms.tokens(shown) : 0) / 1000));
 
   // The session on screen counts as looked at, and stays quiet while it is being watched.
   $effect(() => {

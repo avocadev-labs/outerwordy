@@ -63,7 +63,7 @@ class AlertStore {
       term,
     }));
     const long = terms.list
-      .filter((term) => advice(term) && !terms.needing.includes(term))
+      .filter((term) => advice(term, terms.tokens(term)) && !terms.needing.includes(term))
       .map((term) => ({ id: `long:${term.id}`, kind: "long" as const, term }));
     const tips: Alert[] = coach.open.length ? [{ id: "coach", kind: "coach", term: null }] : [];
     return [...waiting, ...ready, ...long, ...tips];
@@ -109,8 +109,8 @@ class AlertStore {
         this.ring("ready");
         if (!document.hasFocus()) void api.notify(this.titleOf(term), t("alert.ready"));
       }
-      const tokens = term.state?.contextTokens ?? 0;
-      if (tokens >= CONTEXT_WARN && (prev.state?.contextTokens ?? 0) < CONTEXT_WARN) {
+      const tokens = terms.tokens(term);
+      if (tokens >= CONTEXT_WARN && terms.tokens(prev) < CONTEXT_WARN) {
         this.ring("long");
       }
     }

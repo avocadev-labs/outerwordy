@@ -52,6 +52,8 @@ export interface SessionState {
   tool: string | null;
   /** Tokens in the conversation after the latest turn. */
   contextTokens: number | null;
+  /** The same per conversation that reported here lately (`session_state::context_by_session`). */
+  contextBySession?: Record<string, number>;
   todos: Todo[];
   /** Where Claude Code keeps the conversation; absent until a hook has reported it. */
   transcript?: string | null;

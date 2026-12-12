@@ -252,6 +252,20 @@ class TermStore {
     return seen.sessionId !== null && seen.sessionId === ownSession ? null : key;
   }
 
+  /**
+   * The size of the conversation a pane shows now. Several conversations can report to one
+   * pane (one started from its agents view does), so the pane's latest report may be another's.
+   */
+  tokens(term: Term): number {
+    const state = term.state;
+    if (!state) return 0;
+    const shown = this.shownSession(term);
+    return (
+      state.contextBySession?.[shown] ??
+      (state.sessionId === shown || !state.sessionId ? (state.contextTokens ?? 0) : 0)
+    );
+  }
+
   /** Whether a pane shows Claude's agents list, where no one conversation is on screen. */
   onAgentsList(term: Term): boolean {
     return this.seen[term.id]?.list === true;

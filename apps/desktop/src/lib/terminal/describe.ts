@@ -46,10 +46,11 @@ export function needLine(term: Term): string {
 /**
  * What the memory buttons recommend. Only for a paused session: compacting or replacing one in
  * the middle of a turn would cut its work short.
+ * @param term the session
+ * @param tokens the size of the conversation on its screen (`terms.tokens`)
  */
-export function advice(term: Term): Advice | null {
+export function advice(term: Term, tokens: number): Advice | null {
   const activity = activityOf(term);
-  const tokens = term.state?.contextTokens ?? 0;
   if (term.kind !== "claude" || (activity !== "idle" && activity !== "needs")) return null;
   if (tokens >= CONTEXT_HOT) return "fresh";
   return tokens >= CONTEXT_WARN ? "compact" : null;

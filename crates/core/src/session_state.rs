@@ -5,6 +5,7 @@
 //! Nothing in the user's own Claude settings is touched, and sessions started elsewhere simply
 //! have no state here.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -66,6 +67,10 @@ pub struct SessionState {
     pub tool: Option<String>,
     /// Tokens in the conversation after the latest turn: what "context" shows.
     pub context_tokens: Option<u64>,
+    /// The same, for each conversation that reported here lately. A session started from this
+    /// terminal's agents view reports to the same file, so the window reads the size of the one
+    /// on screen from here rather than whichever reported last.
+    pub context_by_session: HashMap<String, u64>,
     /// Claude's own to-do list for the turn, when it keeps one.
     pub todos: Vec<Todo>,
     /// Where Claude Code keeps this conversation, for reading its latest message back.
@@ -194,6 +199,9 @@ pub fn forget(dir: &Path, term: &str) {
     let _ = fs::remove_file(file(dir, term));
 }
 
+/// How many conversations' sizes one terminal's file keeps.
+const SIZES_KEPT: usize = 8;
+
 /// One hook call, start to finish: fold the event in, refresh the context size, write the file.
 pub fn record(dir: &Path, term: &str, event: &str, payload: &Value) -> crate::Result<SessionState> {
     let mut state = reduce(load(dir, term), term, event, payload, Utc::now());
@@ -211,6 +219,13 @@ fn follow_conversation(state: &mut SessionState, payload: &Value) {
         state.transcript = Some(path.to_owned());
         if let Some(tokens) = context_tokens(Path::new(path)) {
             state.context_tokens = Some(tokens);
+            if let Some(id) = state.session_id.clone() {
+                // A handful is plenty: more than a few conversations rarely share one terminal.
+                if state.context_by_session.len() >= SIZES_KEPT && !state.context_by_session.contains_key(&id) {
+                    state.context_by_session.clear();
+                }
+                state.context_by_session.insert(id, tokens);
+            }
         }
     }
 }
@@ -313,6 +328,24 @@ mod tests {
     fn claude_s_to_do_list_is_kept() {
         let s = step(None, "PreToolUse", json!({"tool_name":"TodoWrite","tool_input":{"todos":[{"content":"pty host","status":"completed"},{"content":"resize frame","status":"pending"}]}}));
         assert_eq!(s.todos, vec![Todo { text: "pty host".into(), done: true }, Todo { text: "resize frame".into(), done: false }]);
+    }
+
+    #[test]
+    fn each_conversation_keeps_its_own_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, read: u64| {
+            let path = dir.path().join(name);
+            let line = format!(r#"{{"type":"assistant","message":{{"usage":{{"input_tokens":0,"cache_read_input_tokens":{read},"cache_creation_input_tokens":0}}}}}}"#);
+            fs::write(&path, line).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (a, b) = (write("a.jsonl", 60_000), write("b.jsonl", 480_000));
+        let mut state = SessionState::default();
+        follow_conversation(&mut state, &json!({"session_id": "a", "transcript_path": a}));
+        follow_conversation(&mut state, &json!({"session_id": "b", "transcript_path": b}));
+        assert_eq!(state.context_tokens, Some(480_000));
+        assert_eq!(state.context_by_session.get("a"), Some(&60_000));
+        assert_eq!(state.context_by_session.get("b"), Some(&480_000));
     }
 
     #[test]

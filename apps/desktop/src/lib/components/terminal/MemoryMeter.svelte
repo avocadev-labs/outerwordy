@@ -13,8 +13,8 @@
     compact?: boolean;
   }
   let { term, compact = false }: Props = $props();
-  const tokens = $derived(term.state?.contextTokens ?? null);
-  const advised = $derived(advice(term));
+  const tokens = $derived(term.state ? terms.tokens(term) : null);
+  const advised = $derived(advice(term, terms.tokens(term)));
   const word = $derived(
     (tokens ?? 0) >= CONTEXT_HOT
       ? t("memory.tooLong")
