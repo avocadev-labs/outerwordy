@@ -15,15 +15,21 @@ alerts, session notes and a Coach around them. A Mac app (Tauri 2, Rust core, Sv
 | Format | `cd apps/desktop && pnpm format` |
 | Run the app | `cd apps/desktop && pnpm tauri dev` |
 | Build the .app and .dmg | `cd apps/desktop && pnpm tauri build` |
-| Publish a release | `scripts/release.sh <version> "notes"` from a clean commit that is already on main |
+| Build what Avocado Sync releases | `scripts/avocado-build.sh` (leaves `target/release/bundle/macos/Outerwordy.app`, `ow` inside) |
+| Publish a release | `avosync release . --version X.Y.Z --notes "…"` from a commit on main (or the release Mac's automatic publish) |
 
 ## Releases and updates
 
-`scripts/release.sh` builds the `.app`, puts the `ow` CLI inside it, uploads
-`Outerwordy-macos-arm64.tar.gz` to a GitHub Release and tags `v<version>`. Installed copies check
-the latest release through `gh` (`crates/core/src/update.rs`) at launch, every 10 minutes and
-whenever the window comes to the front (at most once a minute), and show a green update button;
-clicking it swaps the bundle in place and reopens. A yellow
+Released only through Avocado Sync, like every other app of ours: `avocado.json` `build` runs
+`scripts/avocado-build.sh` (`ow` + the Tauri `.app`, `ow` copied inside, ad-hoc signed) and
+Avocado Sync versions, signs, publishes and installs it on every Mac. Bump `version` in
+`Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json` and `apps/desktop/package.json` together
+before a hand release: `avosync release` refuses a bundle whose version differs. The old
+`scripts/release.sh` and its `Outerwordy-macos-arm64.tar.gz` asset are retired (last: v0.8.40).
+
+The in-app updater (`crates/core/src/update.rs`, `ow update`) is still in the code until its
+removal is designed: it only accepts a latest release carrying that tar.gz, so after the first
+Avocado release its green button no longer appears. A yellow
 "update Claude" button beside it appears when Homebrew has a newer `claude-code` (`brew.rs`, checked
 hourly with `brew update`, and from disk on window focus); it runs `brew upgrade claude-code` without
 brew's auto-update, one brew call at a time, and re-checks afterwards. `scripts/install-outerwordy.sh` is the one file

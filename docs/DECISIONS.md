@@ -191,3 +191,10 @@ Alina's call: nobody planned days with it. The Today screen, the run (`days/<log
 `DayRun`, `suggest.rs`) and the "Whose day" switch are deleted. Project moves, presence and the
 Hatchery standing stay; `Field.today` now carries only standing and who is on what. Old day files
 stay in the data repo, unread.
+
+## 2026-12-12 — Released only through Avocado Sync
+
+Team rule: every installable app ships through Avocado Sync. `scripts/release.sh` (tar.gz on a
+GitHub Release) is gone; `avocado.json` `build` runs `scripts/avocado-build.sh`. Avocado releases
+carry no tar.gz, so the in-app updater stops finding updates; removing its green button waits for
+an approved design. Next version must be above 0.8.40.

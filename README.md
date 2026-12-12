@@ -19,10 +19,11 @@ On an Apple Silicon Mac with the GitHub CLI logged in (`brew install gh && gh au
 bash ~/Downloads/install-outerwordy.sh
 ```
 
-`install-outerwordy.sh` is attached to every release and lives in `scripts/`. It accepts the
-invitations to the two private repos, installs the newest release into Applications, links the
-`ow` command, clones the shared data to `~/outerwordy-data` and opens the app. After that the
-app updates itself: a green button appears at the top of the window when a new version is out.
+`install-outerwordy.sh` lives in `scripts/`. It accepts the invitations to the two private repos,
+installs the newest release into Applications, links the `ow` command, clones the shared data to
+`~/outerwordy-data` and opens the app. Updates after that come through Avocado Sync. It downloads
+the old `Outerwordy-macos-arm64.tar.gz` asset, so it works only while v0.8.40 is the latest
+release; after that, install the app with Avocado Sync and run the script's data steps by hand.
 
 Sessions inside the app need [Claude Code](https://claude.com/claude-code) installed and logged in.
 
@@ -34,5 +35,6 @@ cd apps/desktop && pnpm install && pnpm tauri dev  # the app, against your real 
 cd apps/desktop && pnpm dev                        # the interface alone in a browser, on sample data
 ```
 
-`scripts/release.sh <version> "notes"` publishes a release from a clean commit that is on main.
+Outerwordy is released and updated only through Avocado Sync: `avosync release . --version X.Y.Z`
+builds it with `scripts/avocado-build.sh` (see `avocado.json`).
 The plan and what is left are in `docs/PLAN.md`.
