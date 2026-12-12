@@ -2,7 +2,6 @@
   import type { ProjectView } from "$lib/types";
   import { isolate } from "$lib/format";
   import { nextMove, openMoves } from "$lib/moves";
-  import { day } from "$lib/stores/day.svelte";
   import { field } from "$lib/stores/field.svelte";
   import { nav, SHEET_TABS, type SheetTab } from "$lib/stores/nav.svelte";
   import { terms } from "$lib/stores/terms.svelte";
@@ -24,9 +23,6 @@
   const p = $derived(view.project);
   const others = $derived(field.sharedWith(view));
   const next = $derived(nextMove(view, field.login));
-  const picked = $derived(day.picks.includes(p.id));
-  // Picking only means something while today is still being planned, and only on my own day.
-  const pickable = $derived(day.planning && !nav.viewer && day.offers(p.id));
   const tabs: Record<SheetTab, { color: string; label: Key }> = {
     overview: { color: "cyan", label: "sheet.overview" },
     moves: { color: "violet", label: "tab.moves" },
@@ -82,7 +78,7 @@
 
   <div class="sbody">
     <!-- First on every tab: asking Claude is what the popup is most often opened for. -->
-    {#if !nav.viewer}<AskBar {view} lead={tab === "moves" ? "moves" : "ask"} />{/if}
+    <AskBar {view} lead={tab === "moves" ? "moves" : "ask"} />
     {#if tab === "overview"}
       <SheetOverview {view} />
     {:else if tab === "moves"}
@@ -94,22 +90,14 @@
 
   <div class="sfoot">
     <span class="mono">{t("sheet.esc")}</span>
-    {#if !nav.viewer}<DropProject project={p} inline />{/if}
+    <DropProject project={p} inline />
     <span class="grow"></span>
     <button class="btn t sm" style="--c:var(--violet)" onclick={() => nav.openProject(p.id)}
       >{t("open.project")}</button
     >
     <!-- One way to start: the next move with Claude when there is one, else a plain session. -->
-    {#if !nav.viewer && !next}
+    {#if !next}
       <button class="btn vio sm" onclick={workNow}>{t("work.now")}</button>
-    {/if}
-    {#if pickable}
-      <button
-        class="btn t sm"
-        style="--c:var(--cyan)"
-        aria-pressed={picked}
-        onclick={() => day.toggle(p.id)}>{t(picked ? "today.in" : "today.add")}</button
-      >
     {/if}
     {#if next}<MoveButtons projectId={p.id} move={next} small />{/if}
   </div>

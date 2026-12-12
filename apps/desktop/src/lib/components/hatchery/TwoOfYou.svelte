@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Today } from "$lib/types";
   import { OTHER_COLOR } from "$lib/constants";
-  import { nav } from "$lib/stores/nav.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import Avatar from "../shared/Avatar.svelte";
 
@@ -22,9 +21,6 @@
     <div class="row">
       <Avatar login={other.login} live={!!other.onProject} />
       <span class="mono">{line(other.standing.level, other.standing.streak)}</span>
-      <button class="btn quiet sm" onclick={() => nav.viewDay(other.login)}
-        >{t("hatch.theirDay")}</button
-      >
     </div>
   {/each}
 </div>

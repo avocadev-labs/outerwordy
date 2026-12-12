@@ -165,10 +165,11 @@ matters; milestones 1 and 2 can overlap once milestone 0 is done.
 
 - [x] 5.1 Sessions rail keeps only the account panel and search; the title follows the conversation
   on screen, says "Claude's agents" on the list; no-app sessions get a grey stray creature
-- [ ] 5.2 Remove Daily moves entirely (screen, top-bar entry, stores, `moves.ts`, core and CLI
-  parts nobody else uses)
-- [ ] 5.3 Optimize Claude › Analyze turns findings into tasks to do; the full analysis moves under
-  "More details"
+- [x] 5.2 Remove Daily moves entirely (the Today screen and day-run; project moves stay)
+- [ ] 5.3 Optimize Claude › Analyze turns findings into cards like the scan's, so "Optimize all"
+  covers them; the full analysis moves under "More details"
+- [ ] 5.4 Sessions rail: a collapsible "PRs waiting for merge" section under the search, grouped
+  by project (needs a mock-up first)
 
 ## Risks
 

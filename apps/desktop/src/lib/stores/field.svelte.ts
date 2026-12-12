@@ -7,7 +7,6 @@ import { terms } from "$lib/stores/terms.svelte";
 import type {
   Candidate,
   Config,
-  DayRun,
   GhUser,
   Move,
   MoveKind,
@@ -384,11 +383,6 @@ class FieldStore {
       moves: [{ text: note.title }],
     });
     if (ok) this.say(i18n.t("note.promoted"));
-  }
-
-  /** Replaces my run for today with what the core returned, or clears it. */
-  setMyRun(run: DayRun | null): void {
-    if (this.today) this.today.me.run = run;
   }
 
   /** Pushes and pulls now, at the user's request, then reloads. */

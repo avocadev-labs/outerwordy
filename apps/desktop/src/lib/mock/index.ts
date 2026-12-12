@@ -5,15 +5,12 @@ import { NEW_MOVE_KIND, NEW_MOVE_SIZE } from "../constants";
 import { sigilPreview } from "../species";
 import type {
   ApplyResult,
-  Budget,
   ClaudeUpdate,
   Config,
-  DayRun,
   Field,
   Move,
   PastePart,
   MovePatch,
-  MoveRef,
   NotePatch,
   Patch,
   PersonDay,
@@ -27,7 +24,7 @@ import type {
   Update,
 } from "../types";
 import * as data from "./data";
-import { buildRun, standing, suggest } from "./derive";
+import { standing } from "./derive";
 
 const { ME, OTHER, iso, localDay } = data;
 const STAGE_WINDOW_DAYS = 7;
@@ -96,7 +93,6 @@ function person(login: string): PersonDay {
   const here = login === OTHER ? data.moves.partgeist?.find((m) => m.id === "d1") : undefined;
   return {
     login,
-    run: data.runs[login] ?? null,
     standing: standing(allMoves(), login),
     onProject: here ? "partgeist" : null,
     doing: here?.text ?? null,
@@ -107,7 +103,6 @@ const today = (): Today => ({
   date: localDay(),
   me: person(ME),
   others: [person(OTHER)],
-  suggestions: suggest(views(), ME),
 });
 
 export const loadField = async (): Promise<Field> => ({
@@ -155,31 +150,6 @@ export const addCandidate = async (path: string): Promise<ApplyResult> => {
     localPath: c.path,
   });
   return { view: view(added), sync: ok };
-};
-
-function writeRun(budget: Budget, projects: string[], moves: MoveRef[]): DayRun {
-  const run: DayRun = {
-    login: ME,
-    date: localDay(),
-    budget,
-    projects,
-    moves,
-    updatedAt: iso(0),
-  };
-  data.runs[ME] = run;
-  return run;
-}
-
-export const planDay = async (budget: Budget, projects: string[]): Promise<DayRun> => {
-  const picked = projects.flatMap((id) => views().find((v) => v.project.id === id) ?? []);
-  return writeRun(budget, projects, buildRun(picked, ME, budget));
-};
-export const setRun = async (moves: MoveRef[]): Promise<DayRun> => {
-  const run = data.runs[ME];
-  return writeRun(run?.budget ?? "half", run?.projects ?? [], moves);
-};
-export const clearDay = async (): Promise<void> => {
-  data.runs[ME] = null;
 };
 
 /** What a change of state means for who holds the move, as the core infers it. */

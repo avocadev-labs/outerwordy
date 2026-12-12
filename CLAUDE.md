@@ -54,8 +54,7 @@ latest answer word for word, read from the transcript (`digest::last_answer`). T
 account, the plan's 5-hour and weekly limits and "what uses the most" (open sessions by memory);
 a waiting session found by search can go to "Not today" (no alerts until tomorrow or until it
 works again, `stores/notToday.svelte.ts`). With no session open, the empty screen lists Claude's
-agents by section (Select, fold, "Show N more": `stores/rail.svelte.ts`). « or ⌘\ hides the rail. The top bar holds Sessions, Daily
-moves (Today: pick projects, Claude drafts their moves), Apps (category chips on top filter the lanes, from each project's free-text `category`; Analyze apps and Add idea
+agents by section (Select, fold, "Show N more": `stores/rail.svelte.ts`). « or ⌘\ hides the rail. The top bar holds Sessions, Apps (category chips on top filter the lanes, from each project's free-text `category`; Analyze apps and Add idea
 from chat), Optimize Claude (the Coach) and Hatchery, the bell and New session; Review, Discover,
 List and Settings are behind ≡. × on a session deletes it (stops a background agent too); "no
 for good" choices live in the config's `dismissed` list.

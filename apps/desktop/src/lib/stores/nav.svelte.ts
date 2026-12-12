@@ -3,7 +3,6 @@ import { HISTORY_LIMIT, RECENT_LIMIT } from "$lib/constants";
 /** Every screen: the ones in the top bar first, then the ones behind the More menu. */
 export const SCREENS = [
   "sessions",
-  "today",
   "field",
   "coach",
   "hatchery",
@@ -14,7 +13,7 @@ export const SCREENS = [
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 /** The screens in the top bar, which ⌘1, ⌘2, ⌘3… open in that order. Sessions is home. */
-export const NUMBERED_SCREENS: Screen[] = ["sessions", "today", "field", "coach", "hatchery"];
+export const NUMBERED_SCREENS: Screen[] = ["sessions", "field", "coach", "hatchery"];
 /** The screens behind the More menu, in menu order. */
 export const MORE_SCREENS: Screen[] = ["review", "discover", "list", "settings"];
 export const HOME: Screen = "sessions";
@@ -63,8 +62,6 @@ class NavStore {
   /** The project popup, when one is open. */
   sheet = $state<{ id: string; tab: SheetTab } | null>(null);
   overlay = $state<Overlay | null>(null);
-  /** Whose day Today shows: `null` is mine, a login is that person's, read-only. */
-  viewer = $state<string | null>(null);
   /** Whether the Sessions rail is tucked away, so the terminal takes the whole width. */
   railHidden = $state(readFlag(RAIL_KEY));
 
@@ -100,9 +97,8 @@ class NavStore {
     return HOME;
   }
 
-  /** Shows a rail screen. Going anywhere returns Today to my own day. */
+  /** Shows a rail screen. */
   go(screen: Screen): void {
-    this.viewer = null;
     this.sheet = null;
     this.visit({ screen });
   }
@@ -110,7 +106,6 @@ class NavStore {
   /** Opens a project's page, on `tab` when given, else where it was last left. */
   openProject(id: string, tab?: ProjectTab): void {
     if (tab) this.tabs[id] = tab;
-    this.viewer = null;
     this.sheet = null;
     this.remember(id);
     this.visit({ screen: "project", id });
@@ -155,13 +150,6 @@ class NavStore {
     this.sheet = null;
   }
 
-  /** Shows someone else's day on Today, or mine again with `null`. */
-  viewDay(login: string | null): void {
-    this.sheet = null;
-    this.visit({ screen: "today" });
-    this.viewer = login;
-  }
-
   /** Drops a project that no longer exists from the history and the recent strip. */
   forget(id: string): void {
     const here = this.place;
@@ -177,7 +165,6 @@ class NavStore {
   dismiss(): boolean {
     if (this.overlay) this.overlay = null;
     else if (this.sheet) this.sheet = null;
-    else if (this.viewer) this.viewer = null;
     else if (this.projectId) this.leaveProject();
     else if (!NUMBERED_SCREENS.some((s) => s === this.place.screen)) this.back();
     else return false;
@@ -196,7 +183,6 @@ class NavStore {
     const place = this.history[to];
     if (!place) return;
     this.cursor = to;
-    this.viewer = null;
     this.sheet = null;
     if (place.screen === "project") this.remember(place.id);
   }

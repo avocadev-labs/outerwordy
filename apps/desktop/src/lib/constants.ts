@@ -1,13 +1,7 @@
-// Every tunable number and list the window uses. The core owns the real rules (XP, levels, the
-// run); what is here only shapes how they are shown.
+// Every tunable number and list the window uses. The core owns the real rules (XP, levels);
+// what is here only shapes how they are shown.
 
-import type { Key } from "./i18n/en";
-import type { Budget, Domain, MoveKind, NoteKind, Reason, Size, Stage } from "./types";
-
-/** How many moves a run holds for each time preset, as the core caps it. */
-export const BUDGET_CAPS: Record<Budget, number> = { quick: 3, half: 5, full: 7 };
-export const BUDGETS: Budget[] = ["quick", "half", "full"];
-export const DEFAULT_BUDGET: Budget = "half";
+import type { Domain, MoveKind, NoteKind, Size, Stage } from "./types";
 
 /** The reward shown on a move. The core derives the real totals; this is display only. */
 export const XP_PER_SIZE: Record<Size, number> = { S: 10, M: 25, L: 50 };
@@ -20,8 +14,6 @@ export const NEW_MOVE_SIZE: Size = "S";
 export const NEW_MOVE_KIND: MoveKind = "claude";
 export const SIZES: Size[] = ["S", "M", "L"];
 export const MOVE_KINDS: MoveKind[] = ["claude", "own"];
-/** The size a bonus move may have once the run is cleared. */
-export const BONUS_SIZE: Size = "S";
 
 export const NOTE_KINDS: NoteKind[] = ["idea", "link", "doc"];
 /** Notes shown before "all in the notebook": in the popup overview and beside the moves. */
@@ -36,18 +28,7 @@ export const STAGE_COLOR: Record<Stage, string> = {
   shelf: "green",
 };
 export const NOTE_COLOR: Record<NoteKind, string> = { idea: "pink", link: "sky", doc: "violet" };
-/** The colour of the reason a project is offered for today. */
-export const REASON_COLOR: Record<Reason, string> = {
-  "session-waiting": "amber",
-  "close-to-done": "green",
-  "in-motion": "cyan",
-  "pr-waiting": "violet",
-  "went-quiet": "fg2",
-  "has-moves": "fg2",
-  "nothing-planned": "fg3",
-};
 /** The i18n key of the rough time a move of each size takes. */
-export const SIZE_ESTIMATE: Record<Size, Key> = { S: "est.S", M: "est.M", L: "est.L" };
 
 /** The species and colour a day's creature borrows; days have no domain of their own. */
 export const DAY_SPECIES: Domain = "web";
@@ -58,8 +39,6 @@ export const OTHER_COLOR = "sky";
 export const WEEK_PARTIAL_MOVES = 1;
 export const WEEK_FULL_MOVES = 3;
 export const WEEK_PARTIAL_PROGRESS = 0.5;
-/** A move left to come back to counts this much toward today's creature. */
-export const BACK_PROGRESS = 0.5;
 /** Progress from which an unshelved project shows under "closest to hatching". */
 export const HATCHING_FROM = 0.6;
 

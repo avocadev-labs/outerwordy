@@ -57,7 +57,7 @@
   {#each view.notes as note (note.id)}
     <NoteLine {note} meta>
       {#snippet actions()}
-        {#if note.kind === "idea" && !nav.viewer}
+        {#if note.kind === "idea"}
           <button class="btn t sm" style="--c:var(--cyan)" onclick={() => promote(note)}
             >{t("note.promote")}</button
           >

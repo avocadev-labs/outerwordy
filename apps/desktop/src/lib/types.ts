@@ -142,40 +142,6 @@ export interface Note {
   at: string;
 }
 
-export type Budget = "quick" | "half" | "full";
-
-export interface MoveRef {
-  project: string;
-  id: string;
-}
-
-/** One person's run for one day. */
-export interface DayRun {
-  login: string;
-  date: string;
-  budget: Budget;
-  projects: string[];
-  moves: MoveRef[];
-  updatedAt: string;
-}
-
-export type Reason =
-  | "session-waiting"
-  | "close-to-done"
-  | "in-motion"
-  | "pr-waiting"
-  | "went-quiet"
-  | "has-moves"
-  | "nothing-planned";
-
-/** Why a project is offered for today; `n` is the number its sentence needs (moves, PRs, days). */
-export interface Suggestion {
-  id: string;
-  reason: Reason;
-  n: number;
-  picked: boolean;
-}
-
 /** What a person's moves add up to. Derived by the core, never stored. */
 export interface Standing {
   login: string;
@@ -190,7 +156,6 @@ export interface Standing {
 
 export interface PersonDay {
   login: string;
-  run: DayRun | null;
   standing: Standing;
   onProject: string | null;
   doing: string | null;
@@ -200,7 +165,6 @@ export interface Today {
   date: string;
   me: PersonDay;
   others: PersonDay[];
-  suggestions: Suggestion[];
 }
 
 export interface Session {

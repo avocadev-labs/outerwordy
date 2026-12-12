@@ -4,11 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use chrono::NaiveDate;
 use serde::Serialize;
 
 use crate::local_paths::{self, LocalPaths};
-use crate::model::{DayRun, Move, Note, Project};
+use crate::model::{Move, Note, Project};
 use crate::{merge, repo};
 use crate::{Error, Result};
 
@@ -180,20 +179,6 @@ impl Store {
         Ok(())
     }
 
-    fn day_file(&self, login: &str, date: NaiveDate) -> PathBuf {
-        self.root.join("days").join(login).join(format!("{date}.json"))
-    }
-
-    pub fn load_day(&self, login: &str, date: NaiveDate) -> Option<DayRun> {
-        serde_json::from_str(&fs::read_to_string(self.day_file(login, date)).ok()?).ok()
-    }
-
-    pub fn save_day(&self, run: &DayRun) -> Result<()> {
-        let path = self.day_file(&run.login, run.date);
-        fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, serde_json::to_string_pretty(run)? + "\n")?;
-        Ok(())
-    }
 
     /// Runs git in the data repo and returns its output exactly as printed.
     fn git_raw(&self, args: &[&str]) -> Result<String> {
@@ -398,11 +383,6 @@ mod tests {
         let note = Note { id: "n1".into(), kind: Default::default(), title: "Idea".into(), url: None, body: "b".into(), by: "dor".into(), at: chrono::Utc::now(), dropped: false };
         store.save_note("p", &note).unwrap();
         assert_eq!(store.load_notes("p")[0].title, "Idea");
-        let date = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
-        let run = DayRun { login: "dor".into(), date, budget: Default::default(), projects: vec!["p".into()], moves: vec![], updated_at: chrono::Utc::now() };
-        store.save_day(&run).unwrap();
-        assert_eq!(store.load_day("dor", date), Some(run));
-        assert_eq!(store.load_day("alina", date), None);
     }
 
     #[test]

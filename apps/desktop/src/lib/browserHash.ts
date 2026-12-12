@@ -12,7 +12,7 @@ const oneOf = <T extends string>(allowed: readonly T[], value: string | null): T
 
 /**
  * Browser mode only, for screenshots: `#view=field&lang=he&theme=light`,
- * `#project=partgeist&tab=session`, `#sheet=dorcula&tab=notebook`, `#viewer=<login>`,
+ * `#project=partgeist&tab=session`, `#sheet=dorcula&tab=notebook`,
  * and `&press=<label>` to click the button with that exact text or aria-label once the screen
  * is up.
  */
@@ -29,8 +29,6 @@ export async function applyHash(): Promise<void> {
   }
   const screen = oneOf(SCREENS, q.get("view"));
   if (screen) nav.go(screen);
-  const viewer = q.get("viewer");
-  if (viewer) nav.viewDay(viewer);
   const project = field.find(q.get("project"));
   if (project) nav.openProject(project.project.id, oneOf(PROJECT_TABS, q.get("tab")));
   const sheet = field.find(q.get("sheet"));

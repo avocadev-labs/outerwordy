@@ -3,7 +3,6 @@
 import type {
   Candidate,
   Config,
-  DayRun,
   GhUser,
   Move,
   MoveKind,
@@ -270,23 +269,6 @@ export const notes: Record<string, Note[]> = {
     note("n9", "idea", "Chladni plate mode for the visualiser", ME, 14),
     note("n10", "idea", "MPE input", ME, 21),
   ],
-};
-
-/** Each person's run for today; mine starts empty so the day opens on planning. */
-export const runs: Record<string, DayRun | null> = {
-  [ME]: null,
-  [OTHER]: {
-    login: OTHER,
-    date: localDay(),
-    budget: "half",
-    projects: ["dorcula", "partgeist", "outerwordy"],
-    moves: [
-      { project: "dorcula", id: "d3" },
-      { project: "partgeist", id: "d1" },
-      { project: "outerwordy", id: "d4" },
-    ],
-    updatedAt: iso(0),
-  },
 };
 
 export const candidates: Candidate[] = [

@@ -15,8 +15,7 @@
 
   // One write at a time per move, so a second click cannot start the same move twice.
   let busy = $state(false);
-  // Nothing can be started from someone else's day: it is there to be read.
-  const mine = $derived(move.state !== "done" && !takenByOther(move, field.login) && !nav.viewer);
+  const mine = $derived(move.state !== "done" && !takenByOther(move, field.login));
   const onSession = $derived(nav.projectId === projectId && nav.tab === "session" && !nav.sheet);
   const startLabel = $derived<Key>(
     move.state === "back"

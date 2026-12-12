@@ -4,12 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import * as mock from "./mock";
 import type {
   ApplyResult,
-  Budget,
   ClaudeUpdate,
   Config,
-  DayRun,
   Field,
-  MoveRef,
   Op,
   Patch,
   Plan,
@@ -53,14 +50,6 @@ export const addCandidate = (path: string) =>
 export const excludePath = (path: string) =>
   native ? invoke<Config>("exclude_path", { path }) : mock.excludePath(path);
 export const reveal = (path: string) => (native ? invoke<void>("reveal", { path }) : mock.reveal());
-/** Builds and stores today's run from the projects picked, in the order given. */
-export const planDay = (budget: Budget, projects: string[]) =>
-  native ? invoke<DayRun>("plan_day", { budget, projects }) : mock.planDay(budget, projects);
-/** Replaces the moves in today's run: taking one out, adding a bonus one. */
-export const setRun = (moves: MoveRef[]) =>
-  native ? invoke<DayRun>("set_run", { moves }) : mock.setRun(moves);
-/** Forgets today's run so the day can be planned again. */
-export const clearDay = () => (native ? invoke<void>("clear_day") : mock.clearDay());
 
 /**
  * Calls `handler` after every background sync with GitHub. `changed` on the report means someone

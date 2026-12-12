@@ -28,7 +28,6 @@ pub mod shell_path;
 pub mod sigil;
 pub mod stage;
 pub mod store;
-pub mod suggest;
 pub mod terminal;
 pub mod terms;
 pub mod update;
@@ -36,7 +35,7 @@ pub mod usage;
 pub mod write;
 
 pub use config::Config;
-pub use model::{Budget, DayRun, Decision, Domain, Move, MoveKind, MoveRef, MoveState, Note, NoteKind, Plan, Project, Resource, Size, Touch};
+pub use model::{Decision, Domain, Move, MoveKind, MoveState, Note, NoteKind, Plan, Project, Resource, Size, Touch};
 pub use patch::{apply_envelope, preview_envelope, Change, Envelope, Op, Preview};
 pub use sessions::{Session, SessionScanner};
 pub use sigil::{sigil, Cell};

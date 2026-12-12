@@ -11,8 +11,6 @@
   import Bell from "./Bell.svelte";
   import MoreMenu from "./MoreMenu.svelte";
 
-  const me = $derived(field.today?.me);
-  const others = $derived(field.today?.others ?? []);
   const screen = $derived(nav.place.screen);
   const filtered = (login: string) => field.who !== "all" && field.who !== login;
   /** The small number beside a screen's name: what is there to look at. */
@@ -33,26 +31,6 @@
       </button>
     {/each}
   </nav>
-  <!-- Whose day and whose apps are questions of two screens only, so they show only there. -->
-  {#if screen === "today" && me && others.length}
-    <span class="seg" role="group" aria-label={t("top.viewer")}>
-      <button class:on={!nav.viewer} aria-pressed={!nav.viewer} onclick={() => nav.viewDay(null)}>
-        <Avatar login={me.login} size={16} /><span class="lbl">{t("top.me")}</span>
-      </button>
-      {#each others as other (other.login)}
-        <button
-          class:on={nav.viewer === other.login}
-          aria-pressed={nav.viewer === other.login}
-          onclick={() => nav.viewDay(other.login)}
-        >
-          <Avatar login={other.login} size={16} live={!!other.onProject} /><bdi
-            class="lbl"
-            dir="ltr">{other.login}</bdi
-          >
-        </button>
-      {/each}
-    </span>
-  {/if}
   <span class="grow"></span>
   {#if screen === "field"}
     <span class="people">
@@ -114,9 +92,6 @@
   .top > .grow {
     flex: 1 1 0;
   }
-  .top :global(.seg) {
-    flex-wrap: nowrap;
-  }
   /* A zoomed-in or narrow window keeps the controls and drops their words. */
   @media (max-width: 900px) {
     .wm,
@@ -127,9 +102,6 @@
   @media (max-width: 720px) {
     .top {
       gap: 8px;
-    }
-    .top .lbl {
-      display: none;
     }
     .tabs button {
       padding-inline: 9px;

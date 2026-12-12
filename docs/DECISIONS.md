@@ -184,3 +184,10 @@ same shared-config folder: the window sends the whole prompt, the run may only r
 survives a change of screen, and keeps the last report across restarts. Because the run cannot
 execute `ow move add`, the report no longer files moves; its Top 3 names the app each step belongs
 to instead, and the prompt no longer ends with a question.
+
+## 2026-12-12 — Daily moves (the Today day-run) is gone
+
+Alina's call: nobody planned days with it. The Today screen, the run (`days/<login>/` files,
+`DayRun`, `suggest.rs`) and the "Whose day" switch are deleted. Project moves, presence and the
+Hatchery standing stay; `Field.today` now carries only standing and who is on what. Old day files
+stay in the data repo, unread.

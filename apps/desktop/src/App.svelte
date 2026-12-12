@@ -18,7 +18,6 @@
   import Overlay from "$lib/components/shell/Overlay.svelte";
   import Toast from "$lib/components/shell/Toast.svelte";
   import TopBar from "$lib/components/shell/TopBar.svelte";
-  import TodayScreen from "$lib/components/today/TodayScreen.svelte";
 
   const screen = $derived(nav.place.screen);
   const sheet = $derived(nav.sheet ? field.find(nav.sheet.id) : undefined);
@@ -38,8 +37,6 @@
         {#key field.open.project.id}<ProjectPage view={field.open} />{/key}
       {:else if screen === "field"}
         <FieldBoard />
-      {:else if screen === "today"}
-        <TodayScreen />
       {:else if screen === "coach"}
         <Coach />
       {:else if screen === "hatchery"}
