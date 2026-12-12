@@ -148,7 +148,10 @@ class TermStore {
   /** Whether ← inside Claude took this pane to an agent other than its own. */
   wandered(term: Term): boolean {
     const shown = this.seen[term.id]?.agent;
-    return shown != null && shown !== this.ownAgent(term);
+    if (shown == null || shown === this.ownAgent(term)) return false;
+    // An agent started from this pane's agents view names the pane: it lives here, and the row
+    // follows it instead of pulling the pane back to the first one.
+    return this.agentBy(shown)?.term !== term.id;
   }
 
   /** The pane showing a conversation now, when one does. */
