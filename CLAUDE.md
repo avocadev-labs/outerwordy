@@ -29,9 +29,11 @@ publish only stamps the bundle's Info.plist, so without that bump the app and `o
 the old number inside while Avocado Sync shows the new one. The old
 `scripts/release.sh` and its `Outerwordy-macos-arm64.tar.gz` asset are retired (last: v0.8.40).
 
-The in-app updater (`crates/core/src/update.rs`, `ow update`) is still in the code until its
-removal is designed: it only accepts a latest release carrying that tar.gz, so after the first
-Avocado release its green button no longer appears. A yellow
+The in-app green "update to {v}" button and `ow update [--apply]` (`crates/core/src/update.rs`)
+work on top of Avocado Sync: the check accepts the latest stable `vX.Y.Z` release carrying
+`avocado-manifest.json`, and installing runs `avosync install outerwordy --restart` (found on
+`PATH`, else inside `/Applications/AVOCADO SYNC.app`) in its own process group, logging to
+`update.log` beside the config; Avocado Sync verifies, quits and reopens the app. A yellow
 "update Claude" button beside it appears when Homebrew has a newer `claude-code` (`brew.rs`, checked
 hourly with `brew update`, and from disk on window focus); it runs `brew upgrade claude-code` without
 brew's auto-update, one brew call at a time, and re-checks afterwards. `scripts/install-outerwordy.sh` is the one file
