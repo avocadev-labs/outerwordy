@@ -1,6 +1,6 @@
 import * as api from "$lib/api";
 import { t } from "$lib/i18n/index.svelte";
-import { resolvePrompt } from "$lib/resolvePrompt";
+import { combinePrompt, repoOf, resolvePrompt } from "$lib/prPrompts";
 import type { OpenPr, PrApp, PrReadFailure } from "$lib/types";
 import { field } from "./field.svelte";
 import { nav } from "./nav.svelte";
@@ -11,6 +11,9 @@ const keyOf = (project: string, pr: OpenPr) => `${project}#${pr.number}`;
 
 /** Whether Merge can be offered: anything without conflicts, approved or not, drafts too. */
 export const mergeable = (pr: OpenPr) => pr.state !== "conflicts";
+
+/** The most pull requests one Combine & resolve takes, so one session stays short. */
+export const COMBINE_MAX = 15;
 
 /** What Merge all, or one app's Merge these, covers: every app, or that app's id. */
 export type Scope = "all" | string;
@@ -41,9 +44,14 @@ class PrsStore {
   /** When the list was last read, for the line under the heading. */
   readAt = $state<string | null>(null);
   private merged = $state<string[]>([]);
-  /** The session started to resolve each pull request's conflicts, by pull request. */
-  private resolving = $state<Record<string, string>>({});
-  /** Pull requests whose Resolve conflicts session is being started right now. */
+  /** The app whose Combine & resolve was pressed once and now asks to be confirmed. */
+  combineAsking = $state<string | null>(null);
+  /**
+   * The session each job started, by job: `<app>#<number>` for Resolve conflicts, `<app>` for
+   * Combine & resolve. A job never gets a second session while its first is open.
+   */
+  private sessions = $state<Record<string, string>>({});
+  /** Jobs whose session is being started right now. */
   private starting = new Set<string>();
 
   /**
@@ -87,34 +95,104 @@ class PrsStore {
     }
   }
 
-  /** The session already started on a pull request's conflicts, while it is still open. */
-  resolvingTerm(project: string, pr: OpenPr): string | null {
-    const id = this.resolving[keyOf(project, pr)];
+  /** The session a job started, while it is still open. */
+  private sessionOf(job: string): string | null {
+    const id = this.sessions[job];
     return id && terms.byId(id) ? id : null;
   }
 
+  /** The session Resolve conflicts started on a pull request, while it is still open. */
+  resolvingTerm(project: string, pr: OpenPr): string | null {
+    return this.sessionOf(keyOf(project, pr));
+  }
+
+  /** The session Combine & resolve started for an app, while it is still open. */
+  combiningTerm(project: string): string | null {
+    return this.sessionOf(project);
+  }
+
   /**
-   * Starts a Claude session in the app, told to bring main into the pull request's branch, fix
-   * the conflicts and push to the same branch, and shows it. A second press shows that session.
+   * Shows the job's open session, or starts one with `prompt` and shows it. An app with a
+   * folder on this Mac gets the session there; one without (the other person's) gets it in the
+   * shared workspace, where the prompt clones the repo for the job. A press while one is
+   * starting does nothing, so a double press never makes two.
    */
-  async resolve(project: string, pr: OpenPr): Promise<void> {
-    const key = keyOf(project, pr);
-    // A second press while the session is still starting would start another one.
-    if (this.starting.has(key)) return;
-    const running = this.resolvingTerm(project, pr);
-    this.starting.add(key);
+  private async run(job: string, project: string, prompt: (local: string | null) => string) {
+    if (this.starting.has(job)) return;
+    const open = this.sessionOf(job);
+    const local = field.find(project)?.project.localPath ?? null;
+    this.starting.add(job);
     let term;
     try {
-      term = running
-        ? terms.byId(running)
-        : await terms.start(project, "claude", { prompt: resolvePrompt(pr) });
+      term = open
+        ? terms.byId(open)
+        : await terms.start(local ? project : "", "claude", { prompt: prompt(local) });
     } finally {
-      this.starting.delete(key);
+      this.starting.delete(job);
     }
     if (!term) return;
-    this.resolving = { ...this.resolving, [key]: term.id };
+    this.sessions = { ...this.sessions, [job]: term.id };
     terms.focus(term.id);
     nav.go("sessions");
+  }
+
+  /**
+   * Starts a Claude session told to bring main into the pull request's branch, fix the
+   * conflicts and push to the same branch, and shows it. A second press shows that session.
+   */
+  async resolve(project: string, pr: OpenPr): Promise<void> {
+    await this.run(keyOf(project, pr), project, (local) => resolvePrompt(pr, local));
+  }
+
+  /** The pull requests Combine & resolve would take for an app, oldest first. */
+  combinable(project: string): OpenPr[] {
+    return (this.byProject[project] ?? [])
+      .filter((pr) => !this.isMerged(project, pr))
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .slice(0, COMBINE_MAX);
+  }
+
+  /**
+   * First press asks; the second starts one session that merges the app's open pull requests
+   * into one branch, fixes each conflict once and opens one pull request. Once started, a press
+   * shows that session.
+   */
+  async combine(project: string): Promise<void> {
+    // A press while its session is still starting would ask again over it.
+    if (this.starting.has(project)) return;
+    if (!this.combiningTerm(project) && this.combineAsking !== project) {
+      this.combineAsking = project;
+      this.asking = null;
+      this.bulkAsking = null;
+      return;
+    }
+    const list = this.combinable(project);
+    const [first] = list;
+    // The other person on these pull requests, never a bot, asked to review the combined one.
+    const reviewer =
+      list
+        .map((pr) => pr.author)
+        .find((a) => a !== field.login && !/\[bot\]$|^dependabot/.test(a)) ?? null;
+    try {
+      if (first)
+        await this.run(project, project, (local) =>
+          combinePrompt(repoOf(first), list, local, reviewer),
+        );
+    } finally {
+      this.combineAsking = null;
+    }
+  }
+
+  /** How many of an app's open pull requests wait beyond what one Combine & resolve takes. */
+  combineLeft(project: string): number {
+    const open = (this.byProject[project] ?? []).filter((pr) => !this.isMerged(project, pr));
+    return Math.max(0, open.length - COMBINE_MAX);
+  }
+
+  /** Takes back a Combine & resolve that is asking. */
+  cancelCombine(): void {
+    this.combineAsking = null;
   }
 
   isMerged(project: string, pr: OpenPr): boolean {

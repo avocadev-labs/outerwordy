@@ -417,6 +417,12 @@ export const en = {
   "sessions.prs.all.done": "Merged {merged} PRs.",
   "sessions.prs.all.doneSkipped": "Merged {merged} PRs. Skipped {skipped}",
   "sessions.prs.failed": "Couldn't read {n}: {repos}",
+  "sessions.prs.combine": "Combine & resolve {n}",
+  "sessions.prs.combine.ask": "Combine {n} into one PR?",
+  "sessions.prs.combine.tip":
+    "One Claude session merges these PRs into one branch from main, oldest first, fixes each conflict once, runs the checks and opens one PR holding them all; merged with a merge commit, it marks the others merged too. It cleans up after itself.",
+  "sessions.prs.combine.more": "Combine & resolve {n} (+{left} later)",
+  "sessions.prs.combine.started": "Combining in a session ›",
   "sessions.prs.refresh": "Refresh PRs",
   "sessions.prs.reading": "asking GitHub…",
   "sessions.prs.read": "read {ago}",

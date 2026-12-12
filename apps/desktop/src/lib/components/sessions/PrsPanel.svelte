@@ -27,26 +27,47 @@
 </script>
 
 {#snippet bulkBar(scope: Scope, count: number, quiet: boolean)}
-  <div class="bulk">
-    {#if prs.bulk?.scope === scope}
-      <span class="progress" aria-live="polite">{t("sessions.prs.all.progress", prs.bulk)}</span>
-    {:else if prs.bulkAsking === scope}
-      <button class="btn fin sm" disabled={prs.busy} onclick={() => void prs.pressAll(scope)}
-        >{t("sessions.prs.all.ask", { n: count })}</button
-      >
-      <button class="btn quiet sm" onclick={() => prs.cancelAll()}>{t("sessions.prs.keep")}</button>
-    {:else}
-      <button
-        class="btn sm"
-        class:all={!quiet}
-        class:these={quiet}
-        disabled={prs.busy}
-        title={t("sessions.prs.all.tip")}
-        onclick={() => void prs.pressAll(scope)}
-        >{t(quiet ? "sessions.prs.these" : "sessions.prs.all", { n: count })}</button
-      >
-    {/if}
-  </div>
+  {#if prs.bulk?.scope === scope}
+    <span class="progress" aria-live="polite">{t("sessions.prs.all.progress", prs.bulk)}</span>
+  {:else if prs.bulkAsking === scope}
+    <button class="btn fin sm" disabled={prs.busy} onclick={() => void prs.pressAll(scope)}
+      >{t("sessions.prs.all.ask", { n: count })}</button
+    >
+    <button class="btn quiet sm" onclick={() => prs.cancelAll()}>{t("sessions.prs.keep")}</button>
+  {:else}
+    <button
+      class="btn sm"
+      class:all={!quiet}
+      class:these={quiet}
+      disabled={prs.busy}
+      title={t("sessions.prs.all.tip")}
+      onclick={() => void prs.pressAll(scope)}
+      >{t(quiet ? "sessions.prs.these" : "sessions.prs.all", { n: count })}</button
+    >
+  {/if}
+{/snippet}
+
+{#snippet combineBar(id: string)}
+  {#if prs.combineAsking === id}
+    <button class="btn sm resolve" onclick={() => void prs.combine(id)}
+      >{t("sessions.prs.combine.ask", { n: prs.combinable(id).length })}</button
+    >
+    <button class="btn quiet sm" onclick={() => prs.cancelCombine()}
+      >{t("sessions.prs.keep")}</button
+    >
+  {:else}
+    <button
+      class="btn sm combine"
+      title={t("sessions.prs.combine.tip")}
+      onclick={() => void prs.combine(id)}
+      >{prs.combiningTerm(id)
+        ? t("sessions.prs.combine.started")
+        : t(prs.combineLeft(id) ? "sessions.prs.combine.more" : "sessions.prs.combine", {
+            n: prs.combinable(id).length,
+            left: prs.combineLeft(id),
+          })}</button
+    >
+  {/if}
 {/snippet}
 
 {#if prs.total || prs.failed.length}
@@ -98,7 +119,7 @@
         >
       {/if}
       {#if prs.ready("all").length}
-        {@render bulkBar("all", prs.ready("all").length, false)}
+        <div class="bulk">{@render bulkBar("all", prs.ready("all").length, false)}</div>
       {/if}
       {#each prs.groups as group (group.id)}
         {@const view = field.find(group.id)}
@@ -118,8 +139,13 @@
             <span class="count mono">{group.prs.length}</span>
           </button>
           {#if !folded}
-            {#if prs.ready(group.id).length > 1}
-              {@render bulkBar(group.id, prs.ready(group.id).length, true)}
+            {#if prs.combinable(group.id).length > 1}
+              <div class="bulk">
+                {@render combineBar(group.id)}
+                {#if prs.ready(group.id).length > 1}
+                  {@render bulkBar(group.id, prs.ready(group.id).length, true)}
+                {/if}
+              </div>
             {/if}
             {#each group.prs as pr (pr.number)}
               <div class="pr">
@@ -320,6 +346,11 @@
     background: transparent;
     border: 1px solid color-mix(in srgb, var(--violet) 50%, transparent);
     color: var(--violet);
+  }
+  .combine {
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--coral) 60%, transparent);
+    color: var(--coral);
   }
   .progress {
     font-size: 12px;
