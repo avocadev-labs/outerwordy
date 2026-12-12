@@ -221,8 +221,11 @@ fn follow_conversation(state: &mut SessionState, payload: &Value) {
             state.context_tokens = Some(tokens);
             if let Some(id) = state.session_id.clone() {
                 // A handful is plenty: more than a few conversations rarely share one terminal.
+                // Make room by dropping one, so the others sharing it keep their sizes.
                 if state.context_by_session.len() >= SIZES_KEPT && !state.context_by_session.contains_key(&id) {
-                    state.context_by_session.clear();
+                    if let Some(old) = state.context_by_session.keys().next().cloned() {
+                        state.context_by_session.remove(&old);
+                    }
                 }
                 state.context_by_session.insert(id, tokens);
             }
