@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/core", "crates/pty", "crates/cli", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.8.38"
+version = "0.8.39"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/Alina-sul/outerwordy"
