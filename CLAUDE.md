@@ -59,7 +59,8 @@ Sessions is home: a rail with the account panel, a search (matching sessions lis
 holds text; switching happens in Claude's own agents view) and "PRs waiting for merge" (folded at
 first; a card per app, every open PR via `gh pr list`, both people's and drafts marked draft;
 ↻ reads again; Merge only when approved and after asking; Resolve conflicts starts a session
-and Combine & resolve (one session merges an app's PRs into one PR) start bounded sessions from
+and Combine & resolve (one session merges an app's PRs into one PR and closes the ones it holds; a
+`combine/` PR's "Includes #N" lines also make each PR read close any still open, `github::drop_superseded`) start bounded sessions from
 `prPrompts.ts` that clean up their worktree or temporary clone, one per job; the other person's
 apps show too (cards come from the PR read, team repos only); `commands/prs.rs`, `stores/prs.svelte.ts`), the real Claude terminal whose title
 follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;

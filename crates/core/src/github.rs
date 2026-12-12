@@ -84,6 +84,14 @@ pub struct OpenPr {
     pub state: PrState,
     /// The branch it merges from, which a Resolve conflicts session works on.
     pub branch: String,
+    /// For a Combine & resolve pull request, the ones it holds; they are closed once it exists.
+    #[serde(skip)]
+    pub includes: Vec<u32>,
+    /// The commit its branch points at, and the branch it merges into.
+    #[serde(skip)]
+    pub head_oid: String,
+    #[serde(skip)]
+    pub base: String,
 }
 
 /// What `gh pr list --json` answers with, only the fields read here.
@@ -97,6 +105,12 @@ struct GhPr {
     created_at: String,
     is_draft: bool,
     head_ref_name: String,
+    #[serde(default)]
+    head_ref_oid: String,
+    #[serde(default)]
+    base_ref_name: String,
+    #[serde(default)]
+    body: String,
     mergeable: String,
     latest_reviews: Vec<GhReview>,
     review_requests: Vec<serde_json::Value>,
@@ -112,7 +126,22 @@ struct GhReview {
     state: String,
 }
 
-const PR_FIELDS: &str = "number,title,author,url,createdAt,isDraft,headRefName,mergeable,latestReviews,reviewRequests";
+const PR_FIELDS: &str = "number,title,author,url,createdAt,isDraft,headRefName,headRefOid,baseRefName,body,mergeable,latestReviews,reviewRequests";
+
+/// The branch prefix Combine & resolve sessions push (`prPrompts.ts`).
+const COMBINE_BRANCH: &str = "combine/";
+
+/// The pull requests a combined one holds: its body's "Includes #N" lines (`prPrompts.ts`).
+/// Any other pull request holds none, whatever its body says.
+fn includes_of(branch: &str, body: &str) -> Vec<u32> {
+    if !branch.starts_with(COMBINE_BRANCH) {
+        return Vec::new();
+    }
+    body.lines()
+        .filter_map(|line| line.trim_start_matches(['-', '*', ' ']).strip_prefix("Includes #"))
+        .filter_map(|rest| rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok())
+        .collect()
+}
 
 /// Reads the latest reviews rather than `reviewDecision`, which stays empty in a repo without
 /// branch rules (all of ours), even after an approval.
@@ -140,6 +169,9 @@ fn open_prs_from(json: &str) -> Option<Vec<OpenPr>> {
         prs.into_iter()
             .map(|pr| OpenPr {
                 state: state_of(&pr),
+                includes: includes_of(&pr.head_ref_name, &pr.body),
+                head_oid: pr.head_ref_oid,
+                base: pr.base_ref_name,
                 number: pr.number,
                 title: pr.title,
                 author: pr.author.login,
@@ -161,6 +193,51 @@ pub fn open_prs(slug: &str) -> Result<Vec<OpenPr>, String> {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
     open_prs_from(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| "gh gave an answer that could not be read".into())
+}
+
+/// Each open pull request that an open combined one holds, paired with that combined one: work
+/// it already carries, so the held card is only noise. A pull request another open one builds
+/// on (its branch is that one's base) is left alone, since deleting its branch would close both.
+pub fn superseded(prs: &[OpenPr]) -> Vec<(&OpenPr, &OpenPr)> {
+    let find = |number: u32| prs.iter().find(|pr| pr.number == number);
+    prs.iter()
+        .flat_map(|combined| combined.includes.iter().filter_map(move |&n| Some((find(n)?, combined))))
+        .filter(|(held, by)| held.number != by.number && !prs.iter().any(|pr| pr.base == held.branch))
+        .collect()
+}
+
+/// Closes the pull requests of `owner/name` that an open combined one holds and deletes their
+/// branches, then returns the rest. Only when the combined branch holds the latest commit of
+/// one, so nothing pushed after the combine is cut off. One left open stays in the list.
+pub fn drop_superseded(slug: &str, prs: Vec<OpenPr>) -> Vec<OpenPr> {
+    let closed: Vec<u32> = superseded(&prs)
+        .into_iter()
+        .filter(|(held, by)| contains(slug, &by.branch, &held.head_oid))
+        .filter(|(held, by)| close_pr(slug, held.number, &format!("Included in #{}.", by.number)).is_ok())
+        .map(|(held, _)| held.number)
+        .collect();
+    prs.into_iter().filter(|pr| !closed.contains(&pr.number)).collect()
+}
+
+/// Whether `branch` of `owner/name` already holds commit `oid`, as GitHub's compare sees it.
+fn contains(slug: &str, branch: &str, oid: &str) -> bool {
+    if oid.is_empty() {
+        return false;
+    }
+    let path = format!("repos/{slug}/compare/{oid}...{branch}");
+    Command::new("gh")
+        .args(["api", &path, "--jq", ".status"])
+        .output()
+        .is_ok_and(|out| out.status.success() && matches!(String::from_utf8_lossy(&out.stdout).trim(), "ahead" | "identical"))
+}
+
+/// Closes pull request `number` of `owner/name` with a comment and deletes its branch.
+fn close_pr(slug: &str, number: u32, comment: &str) -> Result<(), String> {
+    let out = Command::new("gh")
+        .args(["pr", "close", &number.to_string(), "-R", slug, "--comment", comment, "--delete-branch"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_owned()) }
 }
 
 /// Merges pull request `number` of `owner/name` and deletes its branch. A merge commit first,
@@ -236,6 +313,41 @@ mod tests {
             ]
         );
         assert_eq!(open_prs_from("not json"), None);
+    }
+
+    fn open(number: u32, includes: &[u32], base: &str) -> OpenPr {
+        OpenPr {
+            number,
+            title: "T".into(),
+            author: "dor".into(),
+            url: "u".into(),
+            created_at: String::new(),
+            state: PrState::Open,
+            branch: format!("b{number}"),
+            includes: includes.to_vec(),
+            head_oid: String::new(),
+            base: base.into(),
+        }
+    }
+
+    fn pairs(prs: &[OpenPr]) -> Vec<(u32, u32)> {
+        superseded(prs).into_iter().map(|(held, by)| (held.number, by.number)).collect()
+    }
+
+    #[test]
+    fn only_a_combine_branch_holds_pull_requests() {
+        let body = "Includes #10\n- Includes #11.\n**Includes #12**\nIncludes #x\n\nLeft out:\n- #9 (mascot): conflicts";
+        assert_eq!(includes_of("combine/20261212-1643", body), [10, 11, 12]);
+        assert!(includes_of("feature/x", body).is_empty());
+    }
+
+    #[test]
+    fn a_held_pull_request_is_superseded_only_while_open_and_not_built_on() {
+        let prs = [open(21, &[10, 12, 21, 8], "main"), open(10, &[], "main"), open(9, &[], "main"), open(30, &[9], "main")];
+        assert_eq!(pairs(&prs), [(10, 21), (9, 30)]);
+        assert!(pairs(&[open(10, &[], "main")]).is_empty());
+        let stacked = [open(21, &[8], "main"), open(8, &[], "main"), open(11, &[], "b8")];
+        assert!(pairs(&stacked).is_empty(), "#11 builds on #8's branch");
     }
 
     #[test]

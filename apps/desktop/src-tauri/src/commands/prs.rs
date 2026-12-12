@@ -78,14 +78,16 @@ pub struct OpenPrs {
 
 /// The open pull requests of every app with a repo, by app id, drafts too. One `gh` call per
 /// repo, all at once, so twenty repos take about as long as one. Apps with none are left out;
-/// a repo `gh` could not read is reported instead of dropped.
+/// a repo `gh` could not read is reported instead of dropped. Pull requests an open Combine &
+/// resolve pull request holds are closed here rather than listed, which also tidies combines
+/// made before their session closed them itself.
 #[tauri::command(async)]
 pub fn prs_open(state: State<AppState>) -> CmdResult<OpenPrs> {
     let repos = repos(&state)?;
     Ok(thread::scope(|scope| {
         let asks: Vec<_> = repos
             .iter()
-            .map(|(id, (slug, app))| (id, slug, app, scope.spawn(move || github::open_prs(slug))))
+            .map(|(id, (slug, app))| (id, slug, app, scope.spawn(move || github::open_prs(slug).map(|prs| github::drop_superseded(slug, prs)))))
             .collect();
         let mut out = OpenPrs { by_project: HashMap::new(), apps: HashMap::new(), failed: Vec::new() };
         for (id, slug, app, ask) in asks {

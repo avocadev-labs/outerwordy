@@ -69,7 +69,8 @@ Do exactly this, nothing more:
 1. ${workspace(repo, local)} Create branch \`${branch}\` from the latest origin/main (add -2, -3… if that name exists locally or on origin).
 2. For each pull request, in order: \`git fetch origin pull/<number>/head\` and \`git merge --no-ff FETCH_HEAD\`. Fix conflicts as they come, keeping what both sides meant. If a conflict needs a product decision, or a merge cannot be settled, \`git merge --abort\`, leave that pull request out and go on.
 3. Run the repo's checks once at the end (its scripts/check.sh or the commands in its CLAUDE.md). If they fail, fix only what the combining broke, once; if they still fail, go on and say so in the pull request.
-4. Push the branch and open one ready pull request into main titled "Combine N pull requests" (N = how many it holds). Its body has one "Includes #N" line per pull request it holds (merged with a merge commit, GitHub then marks them merged too), then each one left out with why${reviewer ? `. Ask ${reviewer} to review it` : ""}. Do not merge it.
-5. ${CLEANUP}
+4. Push the branch and open one ready pull request into main titled "Combine N pull requests" (N = how many it holds). Its body has one "Includes #N" line per pull request it holds (the app reads these lines), then each one left out with why${reviewer ? `. Ask ${reviewer} to review it` : ""}. Do not merge it.
+5. Close every pull request it holds, now that the combined one carries their commits: \`gh pr close <number> --comment "Included in #<combined number>." --delete-branch\`. Leave the ones left out open.
+6. ${CLEANUP}
 ${FINISH}`;
 }
