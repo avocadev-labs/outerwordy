@@ -24,6 +24,12 @@
       "destination": "/Applications"
     }
   ],
+  "build": {
+    "command": "./scripts/avocado-build.sh",
+    "products": [
+      "target/release/bundle/macos/Outerwordy.app"
+    ]
+  },
   "sync": [
     {
       "name": "Settings",

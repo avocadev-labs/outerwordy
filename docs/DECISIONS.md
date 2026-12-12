@@ -103,7 +103,7 @@ take a look" but never ticks it: whether the result is good is the person's call
 The repo is private, so the Tauri updater's public endpoint and signing keys do not fit. The app
 asks `gh api repos/<repo>/releases/latest`, downloads the asset with `gh release download`, swaps
 its own bundle, re-signs ad hoc and reopens (`crates/core/src/update.rs`). Builds are ad-hoc
-signed and Apple Silicon only. `scripts/release.sh` publishes; `scripts/install-outerwordy.sh` is
+signed and Apple Silicon only. `scripts/release.sh` publishes (retired 2026-12-12: Avocado Sync releases now); `scripts/install-outerwordy.sh` is
 the one file to send a new person.
 
 ## 2026-11-25 — Sessions are home; the app does the housekeeping Dor cannot
@@ -191,3 +191,10 @@ Alina's call: nobody planned days with it. The Today screen, the run (`days/<log
 `DayRun`, `suggest.rs`) and the "Whose day" switch are deleted. Project moves, presence and the
 Hatchery standing stay; `Field.today` now carries only standing and who is on what. Old day files
 stay in the data repo, unread.
+
+## 2026-12-12 — Released only through Avocado Sync
+
+Team rule: every installable app ships through Avocado Sync. `scripts/release.sh` (tar.gz on a
+GitHub Release) is gone; `avocado.json` `build` runs `scripts/avocado-build.sh`. Avocado releases
+carry no tar.gz, so the in-app updater stops finding updates; removing its green button waits for
+an approved design. Next version must be above 0.8.40.
