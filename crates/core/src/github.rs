@@ -60,7 +60,7 @@ pub fn plan(slug: &str) -> Option<Plan> {
 }
 
 /// Where an open pull request stands, as the rail colours it. Only an approved one without
-/// conflicts gets a Merge button.
+/// conflicts gets a Merge button; one with conflicts gets Resolve conflicts, draft or not.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum PrState {
@@ -68,10 +68,11 @@ pub enum PrState {
     ChangesRequested,
     ReviewRequested,
     Conflicts,
+    Draft,
     Open,
 }
 
-/// One open, non-draft pull request.
+/// One open pull request, drafts too.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenPr {
@@ -81,6 +82,8 @@ pub struct OpenPr {
     pub url: String,
     pub created_at: String,
     pub state: PrState,
+    /// The branch it merges from, which a Resolve conflicts session works on.
+    pub branch: String,
 }
 
 /// What `gh pr list --json` answers with, only the fields read here.
@@ -93,6 +96,7 @@ struct GhPr {
     url: String,
     created_at: String,
     is_draft: bool,
+    head_ref_name: String,
     mergeable: String,
     latest_reviews: Vec<GhReview>,
     review_requests: Vec<serde_json::Value>,
@@ -108,7 +112,7 @@ struct GhReview {
     state: String,
 }
 
-const PR_FIELDS: &str = "number,title,author,url,createdAt,isDraft,mergeable,latestReviews,reviewRequests";
+const PR_FIELDS: &str = "number,title,author,url,createdAt,isDraft,headRefName,mergeable,latestReviews,reviewRequests";
 
 /// Reads the latest reviews rather than `reviewDecision`, which stays empty in a repo without
 /// branch rules (all of ours), even after an approval.
@@ -116,6 +120,8 @@ fn state_of(pr: &GhPr) -> PrState {
     let any = |state: &str| pr.latest_reviews.iter().any(|r| r.state == state);
     if pr.mergeable == "CONFLICTING" {
         PrState::Conflicts
+    } else if pr.is_draft {
+        PrState::Draft
     } else if any("CHANGES_REQUESTED") {
         PrState::ChangesRequested
     } else if any("APPROVED") {
@@ -127,12 +133,11 @@ fn state_of(pr: &GhPr) -> PrState {
     }
 }
 
-/// The open pull requests in a `gh pr list --json` answer, drafts left out.
+/// The open pull requests in a `gh pr list --json` answer.
 fn open_prs_from(json: &str) -> Option<Vec<OpenPr>> {
     let prs: Vec<GhPr> = serde_json::from_str(json).ok()?;
     Some(
         prs.into_iter()
-            .filter(|pr| !pr.is_draft)
             .map(|pr| OpenPr {
                 state: state_of(&pr),
                 number: pr.number,
@@ -140,12 +145,13 @@ fn open_prs_from(json: &str) -> Option<Vec<OpenPr>> {
                 author: pr.author.login,
                 url: pr.url,
                 created_at: pr.created_at,
+                branch: pr.head_ref_name,
             })
             .collect(),
     )
 }
 
-/// The open, non-draft pull requests of `owner/name`, or `None` when `gh` cannot say.
+/// The open pull requests of `owner/name`, or `None` when `gh` cannot say.
 pub fn open_prs(slug: &str) -> Option<Vec<OpenPr>> {
     open_prs_from(&gh(&["pr", "list", "-R", slug, "--state", "open", "--limit", "50", "--json", PR_FIELDS])?)
 }
@@ -181,7 +187,7 @@ mod tests {
         let requests = vec!["{}"; requested].join(",");
         format!(
             "{{\"number\":7,\"title\":\"T\",\"author\":{{\"login\":\"dor\"}},\"url\":\"u\",\"createdAt\":\"2026-12-12T00:00:00Z\",\
-             \"isDraft\":{draft},\"mergeable\":\"{mergeable}\",\"latestReviews\":[{}],\"reviewRequests\":[{requests}]}}",
+             \"isDraft\":{draft},\"headRefName\":\"b\",\"mergeable\":\"{mergeable}\",\"latestReviews\":[{}],\"reviewRequests\":[{requests}]}}",
             reviews.join(",")
         )
     }
@@ -191,9 +197,10 @@ mod tests {
     }
 
     #[test]
-    fn drafts_are_left_out_and_each_pr_gets_its_state() {
+    fn each_pr_gets_its_state_drafts_too() {
         let prs = [
             pr(true, "MERGEABLE", &["APPROVED"], 0),
+            pr(true, "CONFLICTING", &[], 0),
             pr(false, "MERGEABLE", &["APPROVED"], 0),
             pr(false, "MERGEABLE", &["APPROVED", "CHANGES_REQUESTED"], 0),
             pr(false, "CONFLICTING", &["APPROVED"], 0),
@@ -202,7 +209,15 @@ mod tests {
         ];
         assert_eq!(
             states(&prs),
-            [PrState::Approved, PrState::ChangesRequested, PrState::Conflicts, PrState::ReviewRequested, PrState::Open]
+            [
+                PrState::Draft,
+                PrState::Conflicts,
+                PrState::Approved,
+                PrState::ChangesRequested,
+                PrState::Conflicts,
+                PrState::ReviewRequested,
+                PrState::Open
+            ]
         );
         assert_eq!(open_prs_from("not json"), None);
     }

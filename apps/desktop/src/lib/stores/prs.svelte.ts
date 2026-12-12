@@ -1,14 +1,17 @@
 import * as api from "$lib/api";
+import { resolvePrompt } from "$lib/resolvePrompt";
 import type { OpenPr } from "$lib/types";
 import { field } from "./field.svelte";
+import { nav } from "./nav.svelte";
+import { terms } from "./terms.svelte";
 
 /** One pull request in one app: what the merge button and its question are about. */
 const keyOf = (project: string, pr: OpenPr) => `${project}#${pr.number}`;
 
 /**
- * "PRs waiting for merge" in the Sessions rail: every app's open pull requests, read through
- * `gh` with the GitHub refresh, and the Merge button. Merging asks first; a merged one stays
- * marked until the next read drops it.
+ * "PRs waiting for merge" in the Sessions rail: every app's open pull requests, both people's and
+ * drafts too, read through `gh` with the GitHub refresh or Refresh, and the Merge and Resolve
+ * conflicts buttons. Merging asks first; a merged one stays marked until the next read drops it.
  */
 class PrsStore {
   /** Open pull requests by app id; apps with none are left out. */
@@ -17,7 +20,15 @@ class PrsStore {
   asking = $state<string | null>(null);
   /** The pull request being merged now. */
   merging = $state<string | null>(null);
+  /** Whether a read is on its way. */
+  loading = $state(false);
+  /** When the list was last read, for the line under the heading. */
+  readAt = $state<string | null>(null);
   private merged = $state<string[]>([]);
+  /** The session started to resolve each pull request's conflicts, by pull request. */
+  private resolving = $state<Record<string, string>>({});
+  /** Pull requests whose Resolve conflicts session is being started right now. */
+  private starting = new Set<string>();
 
   /** The apps with open pull requests that are on this person's field, in field order. */
   get groups(): { id: string; prs: OpenPr[] }[] {
@@ -33,12 +44,47 @@ class PrsStore {
 
   /** Reads them again. Without `gh` the section just stays as it was. */
   async load(): Promise<void> {
+    if (this.loading) return;
+    this.loading = true;
     try {
       this.byProject = await api.openPrs();
       this.merged = [];
+      this.readAt = new Date().toISOString();
     } catch {
       // `gh` missing or signed out: nothing to list.
+    } finally {
+      this.loading = false;
     }
+  }
+
+  /** The session already started on a pull request's conflicts, while it is still open. */
+  resolvingTerm(project: string, pr: OpenPr): string | null {
+    const id = this.resolving[keyOf(project, pr)];
+    return id && terms.byId(id) ? id : null;
+  }
+
+  /**
+   * Starts a Claude session in the app, told to bring main into the pull request's branch, fix
+   * the conflicts and push to the same branch, and shows it. A second press shows that session.
+   */
+  async resolve(project: string, pr: OpenPr): Promise<void> {
+    const key = keyOf(project, pr);
+    // A second press while the session is still starting would start another one.
+    if (this.starting.has(key)) return;
+    const running = this.resolvingTerm(project, pr);
+    this.starting.add(key);
+    let term;
+    try {
+      term = running
+        ? terms.byId(running)
+        : await terms.start(project, "claude", { prompt: resolvePrompt(pr) });
+    } finally {
+      this.starting.delete(key);
+    }
+    if (!term) return;
+    this.resolving = { ...this.resolving, [key]: term.id };
+    terms.focus(term.id);
+    nav.go("sessions");
   }
 
   isMerged(project: string, pr: OpenPr): boolean {

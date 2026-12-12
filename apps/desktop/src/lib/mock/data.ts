@@ -192,6 +192,7 @@ export const openPrs: Record<string, OpenPr[]> = {
       url: "https://github.com",
       createdAt: hoursAgo(2),
       state: "reviewRequested",
+      branch: "rail-prs",
     },
     {
       number: 26,
@@ -200,6 +201,16 @@ export const openPrs: Record<string, OpenPr[]> = {
       url: "https://github.com",
       createdAt: hoursAgo(26),
       state: "approved",
+      branch: "live-title",
+    },
+    {
+      number: 25,
+      title: "Sigil colours per domain",
+      author: "dor",
+      url: "https://github.com",
+      createdAt: hoursAgo(50),
+      state: "conflicts",
+      branch: "sigil-colours",
     },
   ],
   dorcula: [
@@ -210,6 +221,16 @@ export const openPrs: Record<string, OpenPr[]> = {
       url: "https://github.com",
       createdAt: hoursAgo(120),
       state: "changesRequested",
+      branch: "claude-md",
+    },
+    {
+      number: 9,
+      title: "Drum synth presets",
+      author: "dor",
+      url: "https://github.com",
+      createdAt: hoursAgo(30),
+      state: "draft",
+      branch: "drum-presets",
     },
   ],
 };

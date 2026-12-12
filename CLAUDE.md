@@ -47,8 +47,9 @@ docs/            PLAN.md (next version), DECISIONS.md, CONTRACT.md, FIRST-RUN.md
 
 Sessions is home: a rail with the account panel, a search (matching sessions list only while it
 holds text; switching happens in Claude's own agents view) and "PRs waiting for merge" (folded at
-first; a card per app, open non-draft PRs via `gh pr list`, Merge only when approved and after
-asking, `commands/prs.rs`, `stores/prs.svelte.ts`), the real Claude terminal whose title
+first; a card per app, every open PR via `gh pr list`, both people's and drafts marked draft;
+↻ reads again; Merge only when approved and after asking; Resolve conflicts starts a session
+with `resolvePrompt.ts`; `commands/prs.rs`, `stores/prs.svelte.ts`), the real Claude terminal whose title
 follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;
 creature = the app, a grey stray for no app, its mood = the session's state), a Notes tab that follows
 the same conversation (`terms.notesOwner`), Compact and Fresh start beside the

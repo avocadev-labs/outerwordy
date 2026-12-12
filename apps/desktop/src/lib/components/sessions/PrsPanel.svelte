@@ -15,7 +15,12 @@
     open: "fg2",
     changesRequested: "coral",
     conflicts: "coral",
+    draft: "fg3",
   };
+  // Each author keeps one colour, apart from the state colours, so whose PR it is reads at a glance.
+  const AUTHOR = ["cyan", "pink", "sky", "violet"];
+  const authorColor = (login: string) =>
+    AUTHOR[[...login].reduce((n, ch) => n + ch.charCodeAt(0), 0) % AUTHOR.length];
   const SECTION = "prs";
   const groupKey = (id: string) => `prs:${id}`;
   const open = (url: string) => void openUrl(url);
@@ -23,16 +28,44 @@
 
 {#if prs.total}
   <section class="prs">
-    <button
-      class="head"
-      aria-expanded={!rail.isFolded(SECTION)}
-      onclick={() => rail.toggle(SECTION)}
-    >
-      <span class="arrow mono">{rail.isFolded(SECTION) ? "▸" : "▾"}</span>
-      <span class="pixel grow">{t("sessions.prs")}</span>
-      <span class="mono">{prs.total}</span>
-    </button>
+    <div class="top">
+      <button
+        class="head grow"
+        aria-expanded={!rail.isFolded(SECTION)}
+        onclick={() => rail.toggle(SECTION)}
+      >
+        <span class="arrow mono">{rail.isFolded(SECTION) ? "▸" : "▾"}</span>
+        <span class="pixel grow">{t("sessions.prs")}</span>
+        <span class="mono">{prs.total}</span>
+      </button>
+      <button
+        class="refresh"
+        aria-label={t("sessions.prs.refresh")}
+        title={t("sessions.prs.refresh")}
+        disabled={prs.loading}
+        onclick={() => void prs.load()}
+      >
+        <svg
+          class:spin={prs.loading}
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          ><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg
+        >
+      </button>
+    </div>
     {#if !rail.isFolded(SECTION)}
+      <span class="read mono"
+        >{prs.loading
+          ? t("sessions.prs.reading")
+          : t("sessions.prs.read", { ago: ago(prs.readAt ?? undefined, "en") })}</span
+      >
       {#each prs.groups as group (group.id)}
         {@const view = field.find(group.id)}
         {@const folded = rail.isFolded(groupKey(group.id))}
@@ -55,7 +88,10 @@
                 <span class="title" dir="auto"><i class="mono">#{pr.number}</i> {pr.title}</span>
                 <div class="row">
                   <span class="meta mono grow"
-                    >{pr.author} · {ago(pr.createdAt, "en")} ·
+                    ><span style="color:var(--{authorColor(pr.author)})">{pr.author}</span> · {ago(
+                      pr.createdAt,
+                      "en",
+                    )} ·
                     <span style="color:var(--{COLOR[pr.state]})"
                       >{t(`sessions.prs.state.${pr.state}` as Key)}</span
                     ></span
@@ -79,6 +115,18 @@
                           : prs.isAsking(group.id, pr)
                             ? "sessions.prs.merge.ask"
                             : "sessions.prs.merge",
+                      )}</button
+                    >
+                  {/if}
+                  {#if pr.state === "conflicts"}
+                    <button
+                      class="btn sm resolve"
+                      title={t("sessions.prs.resolve.tip")}
+                      onclick={() => void prs.resolve(group.id, pr)}
+                      >{t(
+                        prs.resolvingTerm(group.id, pr)
+                          ? "sessions.prs.resolve.started"
+                          : "sessions.prs.resolve",
                       )}</button
                     >
                   {/if}
@@ -112,9 +160,45 @@
     text-align: start;
     cursor: pointer;
   }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .head {
     color: var(--violet);
     font-size: 12px;
+  }
+  .refresh {
+    display: grid;
+    place-items: center;
+    inline-size: 26px;
+    block-size: 26px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--violet) 40%, transparent);
+    color: var(--violet);
+    cursor: pointer;
+  }
+  .refresh:disabled {
+    cursor: default;
+  }
+  .spin {
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .read {
+    font-size: 10.5px;
+    color: var(--fg3);
+    margin-block-start: -6px;
+  }
+  .resolve {
+    background: var(--coral);
+    color: var(--on-accent);
+    font-weight: 600;
   }
   .arrow {
     inline-size: 10px;
@@ -163,6 +247,7 @@
   }
   .row {
     gap: 6px;
+    flex-wrap: wrap;
   }
   .meta {
     font-size: 10.5px;
