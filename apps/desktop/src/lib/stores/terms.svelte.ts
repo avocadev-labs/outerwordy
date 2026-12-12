@@ -113,11 +113,20 @@ class TermStore {
   /**
    * The agent Claude moved this session into, when it did. The pane then talks to that agent,
    * and both the pane's own Claude and the agent report to it, so the agent's word is the one
-   * that holds.
+   * that holds. Several agents can name one pane (one started from its agents view inherits
+   * its settings), so the one it was started as wins, then the oldest: the pane's own came first.
    */
   movedTo(term: Term): Agent | null {
     if (term.kind !== "claude") return null;
-    return this.agents.find((a) => a.term === term.id && a.state !== "ended") ?? null;
+    const mine = this.agents.filter((a) => a.term === term.id && a.state !== "ended");
+    const started = (a: Agent) => a.startedAt ?? Number.MAX_SAFE_INTEGER;
+    return (
+      mine.find((a) => a.id === term.agent) ??
+      mine.reduce<Agent | null>(
+        (oldest, a) => (!oldest || started(a) < started(oldest) ? a : oldest),
+        null,
+      )
+    );
   }
 
   /**
@@ -232,10 +241,12 @@ class TermStore {
     // A name no agent has is the pane's own conversation: Claude does not always list it.
     if (seen === "none") return term.kind === "claude" ? null : kept;
     const key = agentKey(seen);
+    const ownAgent = this.ownAgent(term);
+    if (ownAgent !== null) return key === ownAgent ? null : key;
+    // A pane with no agent of its own: its hooks name its own conversation. With an agent, they
+    // name whichever conversation reported last, which says nothing about which one is its own.
     const ownSession = term.kind === "claude" ? (term.state?.sessionId ?? term.id) : null;
-    const mine =
-      key === this.ownAgent(term) || (seen.sessionId !== null && seen.sessionId === ownSession);
-    return mine ? null : key;
+    return seen.sessionId !== null && seen.sessionId === ownSession ? null : key;
   }
 
   /** Whether a pane shows Claude's agents list, where no one conversation is on screen. */
