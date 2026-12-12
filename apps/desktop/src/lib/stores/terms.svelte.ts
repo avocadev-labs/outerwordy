@@ -1,12 +1,6 @@
 import * as api from "$lib/terminal/api";
 import { COMPACT_COMMAND, ENTER_AFTER_MS, FRESH_PROMPT, KEY_ENTER } from "$lib/terminal/constants";
-import {
-  agentKey,
-  attachedName,
-  onAgentsList,
-  sameName,
-  shownAgent,
-} from "$lib/terminal/agentScreen";
+import { agentKey, readView, sameName, shownAgent } from "$lib/terminal/agentScreen";
 import { activityOf, needLine } from "$lib/terminal/describe";
 import { t } from "$lib/i18n/index.svelte";
 import { field } from "$lib/stores/field.svelte";
@@ -19,6 +13,16 @@ const URGENCY = { needs: 0, running: 1, idle: 2, ended: 3 } as const;
 
 /** What a session is called: its conversation's name once it has one, else its first words. */
 const named = (term: Term): string | null => term.title ?? term.goal ?? null;
+
+/**
+ * What a pane's screen last showed for sure: Claude's agents list, or a conversation by the
+ * name on screen. `agent` is the agent that conversation belongs to (`agentKey`), `null` for
+ * the pane's own; it stays put on the list and when a name fits several agents.
+ */
+type Seen = { list: boolean; name: string | null; agent: string | null };
+
+const sameSeen = (a: Seen | undefined, b: Seen) =>
+  a !== undefined && a.list === b.list && a.name === b.name && a.agent === b.agent;
 
 /** A copy of a by-term record with one entry set, or taken out when `value` is `null`. */
 function withEntry<T>(record: Record<string, T>, id: string, value: T | null): Record<string, T> {
@@ -39,12 +43,13 @@ class TermStore {
   private handed = $state<Record<string, string>>({});
   /** Sessions seen ending a turn since they last started working. */
   private turnEnded = $state<Record<string, boolean>>({});
-  /** The agent a pane was switched to inside Claude's agents view (`agentKey`), by term id. */
-  private agentShown = $state<Record<string, string>>({});
-  /** The conversation name a pane's screen shows now, by term id; truest word for the title. */
-  private screenName = $state<Record<string, string>>({});
-  /** Panes showing Claude's agents list itself, by term id. */
-  private listShown = $state<Record<string, true>>({});
+  /**
+   * What each pane's screen last showed for sure, by term id: the one word on which
+   * conversation is on screen, read by the title, the notes and the rail alike.
+   */
+  private seen = $state<Record<string, Seen>>({});
+  /** Panes whose last screen read found a conversation without a name; nothing shows it. */
+  private nameless = new Set<string>();
   /** Bumped when a pane is pointed back at its own agent, so its terminal reconnects. */
   reattached = $state<Record<string, number>>({});
   /** Sessions whose finished turn the person has not looked at yet. */
@@ -122,7 +127,7 @@ class TermStore {
   shownAgent(term: Term): string | null {
     if (term.kind === "shell") return null;
     const own = term.kind === "agent" ? term.id : (this.movedTo(term)?.id ?? null);
-    return this.agentShown[term.id] ?? own;
+    return this.seen[term.id]?.agent ?? own;
   }
 
   /** The agent a pane belongs to: the one it was opened on, started as, or moved into. */
@@ -133,8 +138,8 @@ class TermStore {
 
   /** Whether ← inside Claude took this pane to an agent other than its own. */
   wandered(term: Term): boolean {
-    const shown = this.agentShown[term.id];
-    return shown !== undefined && shown !== this.ownAgent(term);
+    const shown = this.seen[term.id]?.agent;
+    return shown != null && shown !== this.ownAgent(term);
   }
 
   /** The pane showing a conversation now, when one does. */
@@ -145,9 +150,8 @@ class TermStore {
   /** Points a pane that wandered off back at its own agent. */
   async reattach(term: Term): Promise<void> {
     await this.attempt(() => api.termReattach(term.id));
-    this.agentShown = withEntry(this.agentShown, term.id, null);
-    this.screenName = withEntry(this.screenName, term.id, null);
-    this.listShown = withEntry(this.listShown, term.id, null);
+    this.seen = withEntry(this.seen, term.id, null);
+    this.nameless.delete(term.id);
     this.reattached[term.id] = (this.reattached[term.id] ?? 0) + 1;
   }
 
@@ -195,27 +199,48 @@ class TermStore {
    * in Claude's agents view, or the session's own conversation again.
    */
   readAgentScreen(term: Term, lines: string[]): void {
-    const list = onAgentsList(lines);
-    if (list !== (this.listShown[term.id] === true)) {
-      this.listShown = withEntry(this.listShown, term.id, list ? true : null);
-    }
-    const name = list ? null : attachedName(lines);
-    if (name !== (this.screenName[term.id] ?? null)) {
-      this.screenName = withEntry(this.screenName, term.id, name);
-    }
-    if (list) return;
-    const seen = shownAgent(lines, this.agents, this.shownAgent(term));
-    if (!seen || (seen === "none" && term.kind !== "claude")) return;
+    const view = readView(lines);
+    // A frame that cannot say keeps what was last seen for sure; reading it as "nothing on
+    // screen" made the notes jump to a stale conversation and back.
+    if (!view) return;
+    const before = this.seen[term.id];
+    // A redraw can blank the name for a frame while the footer stays; only a name missing on
+    // two reads in a row is a conversation without one.
+    const nameless = !view.list && view.name === null;
+    const confirmed =
+      !nameless || this.nameless.has(term.id) || (before?.list === false && before.name === null);
+    if (nameless) this.nameless.add(term.id);
+    else this.nameless.delete(term.id);
+    if (!confirmed) return;
+    const kept = before?.agent ?? null;
+    const next: Seen = view.list
+      ? { list: true, name: null, agent: kept }
+      : { list: false, name: view.name, agent: this.agentNamed(term, view.name, kept) };
+    if (!sameSeen(before, next)) this.seen = withEntry(this.seen, term.id, next);
+  }
+
+  /**
+   * The agent a pane shows by the name on its screen: `null` for its own conversation, `kept`
+   * when the name cannot say (several agents fit, or none and the pane is no session of ours).
+   */
+  private agentNamed(term: Term, name: string | null, kept: string | null): string | null {
+    // A conversation with no name yet (a fresh one, after /clear) is taken for the session's
+    // own: Claude names the agents it runs.
+    if (name === null) return term.kind === "claude" ? null : kept;
+    const seen = shownAgent(name, this.agents, kept ?? this.shownAgent(term));
+    if (!seen) return kept;
+    // A name no agent has is the pane's own conversation: Claude does not always list it.
+    if (seen === "none") return term.kind === "claude" ? null : kept;
+    const key = agentKey(seen);
     const ownSession = term.kind === "claude" ? (term.state?.sessionId ?? term.id) : null;
-    const own = seen === "none" || (seen.sessionId !== null && seen.sessionId === ownSession);
-    const next = own ? null : agentKey(seen);
-    if (next === (this.agentShown[term.id] ?? null)) return;
-    this.agentShown = withEntry(this.agentShown, term.id, next);
+    const mine =
+      key === this.ownAgent(term) || (seen.sessionId !== null && seen.sessionId === ownSession);
+    return mine ? null : key;
   }
 
   /** Whether a pane shows Claude's agents list, where no one conversation is on screen. */
   onAgentsList(term: Term): boolean {
-    return this.listShown[term.id] === true;
+    return this.seen[term.id]?.list === true;
   }
 
   /** Whether a conversation is on screen in one of this window's terminals. */
@@ -251,7 +276,7 @@ class TermStore {
     const switched = this.switchedTo(term);
     const known = switched ? switched.title : named(term);
     // The name on screen wins when what we know is a different conversation's (a stale switch).
-    const onScreen = this.screenName[term.id];
+    const onScreen = this.seen[term.id]?.name;
     return onScreen && !(known && sameName(known, onScreen)) ? onScreen : known;
   }
 
@@ -274,7 +299,7 @@ class TermStore {
     if (this.onAgentsList(term)) return null;
     const shown = this.shownSession(term);
     const bySession = this.list.find((t) => this.owns(t, shown)) ?? null;
-    const onScreen = this.screenName[term.id];
+    const onScreen = this.seen[term.id]?.name;
     if (!onScreen) return bySession?.id ?? null;
     const name = bySession && named(bySession);
     if (name && sameName(name, onScreen)) return bySession.id;

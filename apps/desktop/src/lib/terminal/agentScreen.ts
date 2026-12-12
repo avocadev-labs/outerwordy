@@ -41,19 +41,31 @@ export function agentKey(agent: Agent): string | null {
   return agent.id ?? agent.sessionId;
 }
 
+/** What one read of a pane's screen says for sure: Claude's agents list, or a conversation. */
+export type ScreenView = { list: true } | { list: false; name: string | null };
+
+/**
+ * What a screen shows, or `null` when it cannot say: a frame half drawn, or a menu or prompt
+ * over the footer. `null` is no news, never "nothing on screen".
+ */
+export function readView(lines: string[]): ScreenView | null {
+  if (onAgentsList(lines)) return { list: true };
+  // The footer says a conversation is on screen; a border without a name is one not named yet.
+  if (!lines.some((line) => BACK_TO_AGENTS.test(line))) return null;
+  return { list: false, name: attachedName(lines) };
+}
+
 /**
  * The agent a pane shows, by the name on its screen. `current` wins a tie, then a live agent
  * over an ended one, so two agents with one name never move the pane's row by mistake.
  * `"none"` when the name is no agent's (the pane's own conversation is not always listed);
- * `null` when the screen names nothing or several agents fit.
+ * `null` when several agents fit.
  */
 export function shownAgent(
-  lines: string[],
+  name: string,
   agents: Agent[],
   current: string | null,
 ): Agent | "none" | null {
-  const name = attachedName(lines);
-  if (!name) return null;
   const named = agents.filter((a) => agentKey(a) && a.name !== null && sameName(a.name, name));
   if (!named.length) return "none";
   const mine = named.find((a) => agentKey(a) === current);

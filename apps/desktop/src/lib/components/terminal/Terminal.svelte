@@ -81,11 +81,16 @@
         lines.push(buffer.getLine(buffer.viewportY + row)?.translateToString(true) ?? "");
       onscreen?.(lines);
     };
+    // One more read once the output stops, so the screen that stays is always read twice: what
+    // a read in the middle of a redraw saw is confirmed or replaced.
+    let quiet: ReturnType<typeof setTimeout> | undefined;
     const written = () => {
-      // A read already waiting covers this output too. Waiting for quiet instead never read a
+      if (!onscreen) return;
+      clearTimeout(quiet);
+      quiet = setTimeout(readScreen, SCREEN_SETTLE_MS * 2);
+      // A read already waiting covers this output too. Waiting for quiet alone never read a
       // working session, whose spinner redraws the screen without a pause.
-      if (!onscreen || settle !== undefined) return;
-      settle = setTimeout(readScreen, SCREEN_SETTLE_MS);
+      if (settle === undefined) settle = setTimeout(readScreen, SCREEN_SETTLE_MS);
     };
 
     api
@@ -104,6 +109,7 @@
 
     return () => {
       clearTimeout(settle);
+      clearTimeout(quiet);
       stopPaste();
       stopLinks();
       stopDrop();
