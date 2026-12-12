@@ -227,7 +227,8 @@ fn init(args: &Args, config: &mut Config) -> Result<()> {
 }
 
 /// `ow update [--apply]`: looks for a newer release than the app this `ow` lives in, and with
-/// `--apply` installs it in place. The same code the window's update button runs.
+/// `--apply` hands the install to Avocado Sync (which quits and reopens a running app). The same
+/// code the window's update button runs.
 fn update_cmd(args: &Args, config: &Config) -> Result<()> {
     let exe = std::env::current_exe()?.canonicalize()?;
     let bundle = update::bundle_of(&exe).ok_or_else(|| anyhow!("this ow is not inside Outerwordy.app, so there is nothing to update"))?;
@@ -238,8 +239,8 @@ fn update_cmd(args: &Args, config: &Config) -> Result<()> {
     };
     println!("{current} → {} is available", found.version);
     if args.has("apply") {
-        update::apply(&config.update_repo, &found, &bundle, &Config::path().with_file_name("update"))?;
-        println!("installed {} at {}; open the app again", found.version, bundle.display());
+        update::apply(&Config::path().with_file_name("update.log"))?;
+        println!("Avocado Sync installed {} at {}", found.version, bundle.display());
     }
     Ok(())
 }

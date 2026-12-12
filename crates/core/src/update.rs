@@ -1,21 +1,33 @@
-//! Self-update from GitHub Releases, through the `gh` CLI so a private repo works with the login
-//! the user already has. A release carries `Outerwordy-macos-arm64.tar.gz` (the `.app`, with the
-//! `ow` CLI inside it); the app downloads it, swaps its own bundle in place, re-signs ad hoc and
-//! reopens. The pattern is crdash's.
+//! Self-update through Avocado Sync. The check reads the latest stable GitHub release through the
+//! `gh` CLI (a private repo works with the login the user already has) and accepts it when Avocado
+//! Sync published it, i.e. it carries Avocado's signed manifest. Installing is Avocado Sync's job:
+//! `avosync install outerwordy --restart` verifies the signature, keeps the old copy as a backup,
+//! quits this app and opens the new one.
 
+use std::ffi::OsStr;
+use std::fs::File;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{Error, Result};
 
-/// The release asset every installed copy downloads.
-pub const ASSET: &str = "Outerwordy-macos-arm64.tar.gz";
+/// The signed manifest Avocado Sync attaches to every release it publishes.
+pub const MANIFEST_ASSET: &str = "avocado-manifest.json";
 /// Where releases are published unless the config says otherwise.
 pub const DEFAULT_REPO: &str = "avocadev-labs/outerwordy";
-const BUNDLE_NAME: &str = "Outerwordy.app";
+/// This app's id in its `avocado.json`, which `avosync install` takes.
+pub const AVOCADO_ID: &str = "outerwordy";
+/// The Avocado Sync command line, as `build.sh --install` links it onto `PATH`.
+const AVOSYNC: &str = "avosync";
+/// The same binary inside the installed toolbox, for a Mac without the link.
+pub const AVOSYNC_IN_APP: &str = "/Applications/AVOCADO SYNC.app/Contents/MacOS/AvocadoSync";
+/// What the update button says when there is nothing to hand the install to.
+pub const NO_AVOSYNC: &str = "Install Avocado Sync to update Outerwordy";
 const NOTES_MAX: usize = 600;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,18 +48,26 @@ pub fn newer(candidate: &str, current: &str) -> bool {
     parts(candidate) > parts(current)
 }
 
+/// Whether `tag` is a stable `vX.Y.Z` tag; Avocado Sync's betas carry a suffix.
+fn is_stable_tag(tag: &str) -> bool {
+    let Some(numbers) = tag.strip_prefix('v') else { return false };
+    let fields: Vec<&str> = numbers.split('.').collect();
+    fields.len() == 3 && fields.iter().all(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The `.app` bundle an executable lives in, when it is `<bundle>/Contents/MacOS/<exe>`.
 pub fn bundle_of(exe: &Path) -> Option<PathBuf> {
     let bundle = exe.parent()?.parent()?.parent()?;
     (bundle.extension()? == "app").then(|| bundle.to_path_buf())
 }
 
-/// Reads a `releases/latest` response: an update only when it is newer and carries the asset.
+/// Reads a `releases/latest` response: an update only when Avocado Sync published it as a stable
+/// release (a `vX.Y.Z` tag with its manifest) and it is newer than `current`.
 pub fn parse_release(body: &str, current: &str) -> Option<Update> {
     let v: Value = serde_json::from_str(body).ok()?;
-    let has_asset = v["assets"].as_array()?.iter().any(|a| a["name"] == ASSET);
+    let has_manifest = v["assets"].as_array()?.iter().any(|a| a["name"] == MANIFEST_ASSET);
     let tag = v["tag_name"].as_str()?.to_owned();
-    if !has_asset || !newer(&tag, current) {
+    if !has_manifest || v["prerelease"] == true || !is_stable_tag(&tag) || !newer(&tag, current) {
         return None;
     }
     let notes: String = v["body"].as_str().unwrap_or("").chars().take(NOTES_MAX).collect();
@@ -96,9 +116,14 @@ fn latest_tag(repo: &str) -> Option<String> {
     out.status.success().then(|| highest_tag(&String::from_utf8_lossy(&out.stdout)))?
 }
 
-/// The highest version among `ls-remote` lines (`<sha>\trefs/tags/v1.2.3`).
+/// The highest stable version among `ls-remote` lines (`<sha>\trefs/tags/v1.2.3`).
 fn highest_tag(listing: &str) -> Option<String> {
-    listing.lines().filter_map(|l| l.split("refs/tags/").nth(1)).map(str::to_owned).max_by_key(|t| parts(t))
+    listing
+        .lines()
+        .filter_map(|l| l.split("refs/tags/").nth(1))
+        .filter(|t| is_stable_tag(t))
+        .map(str::to_owned)
+        .max_by_key(|t| parts(t))
 }
 
 /// An update known only from its tag: the notes wait for the release page.
@@ -112,50 +137,52 @@ pub fn bundle_version(bundle: &Path) -> Result<String> {
     run("/usr/libexec/PlistBuddy", &["-c", "Print :CFBundleShortVersionString", &plist.to_string_lossy()])
 }
 
-/// Downloads `update`, checks it is the version it claims, and puts it where `bundle` is.
-/// `work_dir` is scratch space; the running process keeps working until it is restarted.
-pub fn apply(repo: &str, update: &Update, bundle: &Path, work_dir: &Path) -> Result<()> {
-    let _ = std::fs::remove_dir_all(work_dir);
-    std::fs::create_dir_all(work_dir)?;
-    let dir = work_dir.to_string_lossy();
-    run("gh", &["release", "download", &update.tag, "-R", repo, "-p", ASSET, "-D", &dir, "--clobber"]).map_err(|e| match e {
-        Error::Other(m) if m.contains("rate limit") => Error::Other("GitHub's hourly limit is used up by other tools; try again in a few minutes".into()),
-        e => e,
-    })?;
-    run("tar", &["-xzf", &work_dir.join(ASSET).to_string_lossy(), "-C", &dir])?;
-    let fresh = work_dir.join(BUNDLE_NAME);
-    let _ = run("xattr", &["-cr", &fresh.to_string_lossy()]);
-    let reported = bundle_version(&fresh)?;
-    if reported != update.version {
-        return Err(Error::Other(format!("downloaded build reports {reported}, expected {}", update.version)));
-    }
-    swap(&fresh, bundle)?;
-    let _ = run("codesign", &["--force", "--deep", "--sign", "-", &bundle.to_string_lossy()]);
-    Ok(())
+fn is_executable(path: &Path) -> bool {
+    path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-/// Replaces `bundle` with `fresh`, keeping the old one until the new one is in place.
-fn swap(fresh: &Path, bundle: &Path) -> Result<()> {
-    let parent = bundle.parent().ok_or_else(|| Error::Other("bundle has no parent folder".into()))?;
-    let staged = parent.join(".Outerwordy.app.new");
-    let old = parent.join(".Outerwordy.app.old");
-    let _ = std::fs::remove_dir_all(&staged);
-    let _ = std::fs::remove_dir_all(&old);
-    // `ditto` keeps symlinks and permissions inside the bundle; a plain copy would not.
-    run("ditto", &[&fresh.to_string_lossy(), &staged.to_string_lossy()])?;
-    std::fs::rename(bundle, &old)?;
-    if let Err(e) = std::fs::rename(&staged, bundle) {
-        std::fs::rename(&old, bundle)?;
-        return Err(e.into());
-    }
-    let _ = std::fs::remove_dir_all(&old);
-    Ok(())
+/// Where the Avocado Sync command line is: `avosync` on `path` (the app adopts the login
+/// shell's, which includes `~/.local/bin`), else `in_app` inside the installed toolbox.
+pub fn find_avosync(path: Option<&OsStr>, in_app: &Path) -> Option<PathBuf> {
+    let on_path = path.into_iter().flat_map(std::env::split_paths).map(|dir| dir.join(AVOSYNC));
+    on_path.chain(std::iter::once(in_app.to_path_buf())).find(|p| is_executable(p))
 }
 
-/// Reopens the bundle a moment after the caller exits.
-pub fn relaunch(bundle: &Path) {
-    let cmd = format!("sleep 1; open -n '{}'", bundle.to_string_lossy().replace('\'', "'\\''"));
-    let _ = Command::new("sh").args(["-c", &cmd]).spawn();
+/// Hands the install to Avocado Sync and waits for it. `avosync --restart` quits this app before
+/// it swaps the bundle and opens the new copy, so it runs in its own process group, immune to
+/// hangups and writing to `log` rather than a terminal that may close: it outlives us. Returns
+/// only when Avocado Sync finished without quitting us (an error, or an app that wasn't running).
+pub fn apply(log: &Path) -> Result<()> {
+    let avosync = find_avosync(std::env::var_os("PATH").as_deref(), Path::new(AVOSYNC_IN_APP)).ok_or_else(|| Error::Other(NO_AVOSYNC.into()))?;
+    install_with(&avosync, log)
+}
+
+/// Runs `avosync install outerwordy --restart` detached from our terminal and process group.
+fn install_with(avosync: &Path, log: &Path) -> Result<()> {
+    if let Some(dir) = log.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let out = File::create(log)?;
+    let status = Command::new("/usr/bin/nohup")
+        .arg(avosync)
+        .args(["install", AVOCADO_ID, "--restart"])
+        .stdin(Stdio::null())
+        .stdout(out.try_clone()?)
+        .stderr(out)
+        .process_group(0)
+        .status()
+        .map_err(|e| Error::Other(format!("couldn't run {}: {e}", avosync.display())))?;
+    if status.success() {
+        return Ok(());
+    }
+    let said = std::fs::read_to_string(log).unwrap_or_default();
+    Err(Error::Other(last_line(&said).unwrap_or("Avocado Sync couldn't install the update").to_owned()))
+}
+
+/// The last non-empty line of a log, where `avosync` puts its error, without its `error: ` tag.
+fn last_line(log: &str) -> Option<&str> {
+    let line = log.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    Some(line.strip_prefix("error: ").unwrap_or(line))
 }
 
 #[cfg(test)]
@@ -178,32 +205,68 @@ mod tests {
     }
 
     #[test]
-    fn the_highest_tag_wins_numerically() {
-        let listing = "a\trefs/tags/v0.8.9\nb\trefs/tags/v0.8.24\nc\trefs/tags/v0.8.10\n";
+    fn the_highest_stable_tag_wins_numerically() {
+        let listing = "a\trefs/tags/v0.8.9\nb\trefs/tags/v0.8.24\nc\trefs/tags/v0.8.10\nd\trefs/tags/v0.9.0-beta.1\n";
         assert_eq!(highest_tag(listing).as_deref(), Some("v0.8.24"));
         assert_eq!(highest_tag(""), None);
     }
 
     #[test]
-    fn a_release_is_an_update_only_when_newer_and_complete() {
-        let body = |tag: &str, asset: &str| format!(r#"{{"tag_name":"{tag}","body":"notes","html_url":"u","assets":[{{"name":"{asset}"}}]}}"#);
-        let found = parse_release(&body("v0.3.0", ASSET), "0.2.0").expect("newer with asset");
-        assert_eq!((found.tag.as_str(), found.version.as_str(), found.notes.as_str()), ("v0.3.0", "0.3.0", "notes"));
-        assert_eq!(parse_release(&body("v0.2.0", ASSET), "0.2.0"), None, "same version");
-        assert_eq!(parse_release(&body("v0.3.0", "other.dmg"), "0.2.0"), None, "asset missing");
+    fn only_an_avocado_stable_release_is_an_update() {
+        let body = |tag: &str, asset: &str, pre: bool| {
+            format!(r#"{{"tag_name":"{tag}","prerelease":{pre},"body":"notes","html_url":"u","assets":[{{"name":"{asset}"}},{{"name":"icon.png"}}]}}"#)
+        };
+        let found = parse_release(&body("v0.9.0", MANIFEST_ASSET, false), "0.8.40").expect("newer Avocado release");
+        assert_eq!((found.tag.as_str(), found.version.as_str(), found.notes.as_str()), ("v0.9.0", "0.9.0", "notes"));
+        assert_eq!(parse_release(&body("v0.8.40", MANIFEST_ASSET, false), "0.8.40"), None, "same version");
+        assert_eq!(parse_release(&body("v0.9.0", "Outerwordy-macos-arm64.tar.gz", false), "0.8.40"), None, "legacy release");
+        assert_eq!(parse_release(&body("v0.9.0", MANIFEST_ASSET, true), "0.8.40"), None, "prerelease");
+        assert_eq!(parse_release(&body("v0.9.0-beta.1", MANIFEST_ASSET, false), "0.8.40"), None, "beta tag");
+    }
+
+    fn executable(path: &Path) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     #[test]
-    fn swap_replaces_the_bundle_and_cleans_up() {
+    fn avosync_is_found_on_path_first_then_in_the_app() {
         let tmp = tempfile::tempdir().unwrap();
-        let bundle = tmp.path().join("apps").join(BUNDLE_NAME);
-        let fresh = tmp.path().join("new").join(BUNDLE_NAME);
-        std::fs::create_dir_all(bundle.join("Contents")).unwrap();
-        std::fs::create_dir_all(fresh.join("Contents")).unwrap();
-        std::fs::write(bundle.join("Contents/v"), "old").unwrap();
-        std::fs::write(fresh.join("Contents/v"), "new").unwrap();
-        swap(&fresh, &bundle).unwrap();
-        assert_eq!(std::fs::read_to_string(bundle.join("Contents/v")).unwrap(), "new");
-        assert_eq!(std::fs::read_dir(bundle.parent().unwrap()).unwrap().count(), 1, "no staging leftovers");
+        let (empty, bin) = (tmp.path().join("empty"), tmp.path().join("bin"));
+        std::fs::create_dir_all(&empty).unwrap();
+        let in_app = tmp.path().join("AVOCADO SYNC.app/Contents/MacOS/AvocadoSync");
+        let path = std::env::join_paths([&empty, &bin]).unwrap();
+
+        assert_eq!(find_avosync(Some(&path), &in_app), None, "not installed");
+        executable(&in_app);
+        assert_eq!(find_avosync(Some(&path), &in_app), Some(in_app.clone()), "only the app");
+        assert_eq!(find_avosync(None, &in_app), Some(in_app.clone()), "no PATH at all");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(AVOSYNC), "not executable").unwrap();
+        assert_eq!(find_avosync(Some(&path), &in_app), Some(in_app.clone()), "skips a file that can't run");
+        executable(&bin.join(AVOSYNC));
+        assert_eq!(find_avosync(Some(&path), &in_app), Some(bin.join(AVOSYNC)), "PATH wins");
+    }
+
+    #[test]
+    fn avosync_gets_the_install_command_and_its_error_comes_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fake = tmp.path().join("avosync");
+        executable(&fake);
+        std::fs::write(&fake, "#!/bin/sh\necho \"$@\"\necho 'error: signature invalid' >&2\nexit 1\n").unwrap();
+        let log = tmp.path().join("logs/update.log");
+        let failed = install_with(&fake, &log).unwrap_err();
+        assert_eq!(failed.to_string(), Error::Other("signature invalid".into()).to_string());
+        assert!(std::fs::read_to_string(&log).unwrap().starts_with("install outerwordy --restart\n"));
+
+        std::fs::write(&fake, "#!/bin/sh\nexit 0\n").unwrap();
+        assert!(install_with(&fake, &log).is_ok());
+    }
+
+    #[test]
+    fn the_error_is_the_last_line_avosync_printed() {
+        assert_eq!(last_line("downloading\nerror: signature invalid\n\n"), Some("signature invalid"));
+        assert_eq!(last_line("  \n"), None);
     }
 }
