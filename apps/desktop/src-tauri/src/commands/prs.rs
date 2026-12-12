@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::thread;
 
 use ow_core::github::{self, OpenPr};
-use ow_core::model::Domain;
+use ow_core::model::{Domain, Project};
 use ow_core::repo;
 use serde::Serialize;
 use tauri::State;
@@ -26,20 +26,32 @@ pub struct PrApp {
 /// source), whose pull requests are strangers' and must never meet Merge all.
 fn repos(state: &State<AppState>) -> CmdResult<HashMap<String, (String, PrApp)>> {
     let (projects, _) = store(state).load_all().map_err(err)?;
-    let orgs = github::orgs().unwrap_or_default();
-    let mut found: Vec<(String, String, PrApp)> = projects
+    let linked: Vec<(Project, String)> = projects
         .into_iter()
         .filter(|p| !p.archived)
         .filter_map(|p| {
             let info = p.local_path.as_deref().and_then(repo::inspect);
-            let slug = slug_of(&p, info.as_ref())?;
-            let owner = slug.split('/').next()?;
-            let ours = owner == p.owner || p.collaborators.iter().any(|c| c == owner) || orgs.iter().any(|o| o == owner);
-            ours.then(|| (p.id, slug, PrApp { title: p.title, domain: p.domain }))
+            let slug = slug_of(&p, info.as_ref())?.to_lowercase();
+            Some((p, slug))
         })
         .collect();
+    // The team's org owns many of the apps' repos; an upstream an app tracks owns one. Read
+    // from the apps themselves, so no GitHub call decides it and none can fail to.
+    let mut repos_of: HashMap<&str, usize> = HashMap::new();
+    for (_, slug) in &linked {
+        *repos_of.entry(slug.split('/').next().unwrap_or_default()).or_default() += 1;
+    }
+    let mut found: Vec<(String, String, PrApp)> = linked
+        .iter()
+        .filter(|(p, slug)| {
+            let owner = slug.split('/').next().unwrap_or_default();
+            let person = |login: &String| login.eq_ignore_ascii_case(owner);
+            person(&p.owner) || p.collaborators.iter().any(person) || repos_of.get(owner).copied().unwrap_or(0) > 1
+        })
+        .map(|(p, slug)| (p.id.clone(), slug.clone(), PrApp { title: p.title.clone(), domain: p.domain }))
+        .collect();
     // Two apps can share a repo; its pull requests show once, under the app named like it.
-    let named_like = |id: &str, slug: &str| !slug.to_lowercase().ends_with(&format!("/{id}"));
+    let named_like = |id: &str, slug: &str| !slug.ends_with(&format!("/{}", id.to_lowercase()));
     found.sort_by(|a, b| (&a.1, named_like(&a.0, &a.1), &a.0).cmp(&(&b.1, named_like(&b.0, &b.1), &b.0)));
     found.dedup_by(|later, first| later.1 == first.1);
     Ok(found.into_iter().map(|(id, slug, app)| (id, (slug, app))).collect())
