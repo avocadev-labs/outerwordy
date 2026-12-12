@@ -415,7 +415,7 @@ class FieldStore {
     if (!this.update || this.updating) return;
     this.updating = true;
     try {
-      await api.applyUpdate(this.update);
+      await api.applyUpdate();
     } catch (e) {
       this.say(i18n.t("update.failed", { e: String(e) }));
     } finally {

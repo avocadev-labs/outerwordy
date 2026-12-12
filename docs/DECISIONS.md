@@ -198,3 +198,11 @@ Team rule: every installable app ships through Avocado Sync. `scripts/release.sh
 GitHub Release) is gone; `avocado.json` `build` runs `scripts/avocado-build.sh`. Avocado releases
 carry no tar.gz, so the in-app updater stops finding updates; removing its green button waits for
 an approved design. Next version must be above 0.8.40.
+
+## 2026-12-12 — The update button stays and hands the install to Avocado Sync
+
+Keep both (Alina): the green button finds Avocado releases (manifest asset) and runs `avosync
+install outerwordy --restart`; Outerwordy no longer downloads or swaps its own bundle.
+When GitHub's API is rate-limited the tag fallback still shows the button without checking the
+manifest: old tags are never newer than the running app, so only a release still being
+published can slip through, and then avosync's error shows in the usual toast.

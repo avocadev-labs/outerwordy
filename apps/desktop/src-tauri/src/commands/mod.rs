@@ -454,16 +454,13 @@ fn claude_update_apply() -> CmdResult<Option<String>> {
     brew::upgrade().map_err(err)
 }
 
-/// Downloads the release, swaps this app's bundle and reopens it.
+/// Hands the install of the latest release to Avocado Sync, which quits this app, swaps the
+/// bundle and reopens it. Returns only when that failed (or nothing needed quitting).
 #[tauri::command(async)]
-fn update_apply(app: tauri::AppHandle, state: State<AppState>, update: Update) -> CmdResult<()> {
+fn update_apply() -> CmdResult<()> {
     let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(err)?;
-    let bundle = update::bundle_of(&exe).ok_or("updates install into the app in Applications, not a dev run")?;
-    let work = Config::path().with_file_name("update");
-    update::apply(&config(&state).update_repo, &update, &bundle, &work).map_err(err)?;
-    update::relaunch(&bundle);
-    app.exit(0);
-    Ok(())
+    update::bundle_of(&exe).ok_or("updates install into the app in Applications, not a dev run")?;
+    update::apply(&Config::path().with_file_name("update.log")).map_err(err)
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
