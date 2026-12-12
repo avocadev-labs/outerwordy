@@ -14,6 +14,7 @@
   import NotesPane from "./NotesPane.svelte";
   import OutsideGroup from "./OutsideGroup.svelte";
   import OutsideRowItem from "./OutsideRowItem.svelte";
+  import PrsPanel from "./PrsPanel.svelte";
   import { outsideRows, type OutsideRow } from "./outsideRows";
   import SessionRow from "./SessionRow.svelte";
   import UsagePanel from "./UsagePanel.svelte";
@@ -54,6 +55,10 @@
   const view = $derived(shown ? field.find(terms.shownApp(shown)) : undefined);
   /** Whether the terminal shows Claude's agents list rather than any one conversation. */
   const onList = $derived(shown ? terms.onAgentsList(shown) : false);
+  /** Whose notes the Notes tab shows: follows the conversation on screen, like the title. */
+  const notesId = $derived(shown ? terms.notesOwner(shown) : null);
+  /** A pane started here has a Notes tab; so does any pane showing a session started here. */
+  const hasNotesTab = $derived(shown?.kind === "claude" || notesId !== null);
   const advised = $derived(shown ? advice(shown) : null);
   const thousands = $derived(Math.round((shown?.state?.contextTokens ?? 0) / 1000));
 
@@ -120,6 +125,7 @@
         bind:value={query}
         onkeydown={(e) => e.key === "Escape" && (query = "")}
       />
+      <PrsPanel />
       {#if searching}
         <div class="found">
           {#each foundTerms as term (term.id)}
@@ -187,7 +193,7 @@
           onclick={() => (tab = "claude")}>{t("sessions.tab.claude")}</button
         >
         <!-- Notes belong to sessions started here; an agent from Claude's list has none. -->
-        {#if shown.kind === "claude"}
+        {#if hasNotesTab}
           <button
             class="tab"
             class:on={tab === "notes"}
@@ -211,12 +217,16 @@
         </span>
       </div>
       <!-- The terminal stays mounted behind the notes, so switching tabs never reconnects it. -->
-      <div class="pane" class:hidden={tab !== "claude"}>
+      <div class="pane" class:hidden={tab !== "claude" && hasNotesTab}>
         {#key shown.id}<TermPane term={shown} fill />{/key}
       </div>
-      {#if tab === "notes" && shown.kind === "claude"}
+      {#if tab === "notes" && hasNotesTab}
         <div class="pane">
-          {#key shown.id}<NotesPane id={shown.id} />{/key}
+          {#if notesId}
+            {#key notesId}<NotesPane id={notesId} />{/key}
+          {:else}
+            <p class="mono nonotes">{t(onList ? "notes.list" : "notes.none")}</p>
+          {/if}
         </div>
       {/if}
     </section>
@@ -353,6 +363,10 @@
   .empty p {
     color: var(--fg2);
     max-inline-size: 46ch;
+  }
+  .nonotes {
+    padding: 16px;
+    color: var(--fg2);
   }
   @media (max-width: 760px) {
     .sx {

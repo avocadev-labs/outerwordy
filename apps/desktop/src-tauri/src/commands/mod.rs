@@ -24,6 +24,7 @@ mod clipboard;
 mod coach;
 mod image;
 mod link;
+mod prs;
 mod selftest;
 mod sound;
 pub(crate) mod terminal;
@@ -118,11 +119,11 @@ pub(crate) fn config(state: &State<AppState>) -> Config {
     state.config.lock().map(|c| c.clone()).unwrap_or_default()
 }
 
-fn store(state: &State<AppState>) -> Store {
+pub(crate) fn store(state: &State<AppState>) -> Store {
     Store::open(config(state).data_dir)
 }
 
-fn slug_of(p: &Project, repo: Option<&RepoInfo>) -> Option<String> {
+pub(crate) fn slug_of(p: &Project, repo: Option<&RepoInfo>) -> Option<String> {
     p.repo.clone().or_else(|| repo.and_then(|r| r.slug.clone()))
 }
 
@@ -466,5 +467,5 @@ fn update_apply(app: tauri::AppHandle, state: State<AppState>, update: Update) -
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh]
+    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh, prs::prs_open, prs::pr_merge]
 }

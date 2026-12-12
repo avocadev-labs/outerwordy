@@ -255,6 +255,37 @@ class TermStore {
     return onScreen && !(known && sameName(known, onScreen)) ? onScreen : known;
   }
 
+  /** Whether `term` is a session started here whose own conversation is `sessionId`. */
+  private owns(term: Term, sessionId: string): boolean {
+    if (term.kind !== "claude") return false;
+    const agent = this.ownAgent(term);
+    return (
+      (term.state?.sessionId ?? term.id) === sessionId ||
+      (agent !== null && this.agentBy(agent)?.sessionId === sessionId)
+    );
+  }
+
+  /**
+   * Whose notes a pane shows: the session started here whose conversation is on screen now,
+   * followed the way the title is (a switch in Claude's agents view, then the name on screen).
+   * `null` on the agents list or for a conversation not started here, which has no notes.
+   */
+  notesOwner(term: Term): string | null {
+    if (this.onAgentsList(term)) return null;
+    const shown = this.shownSession(term);
+    const bySession = this.list.find((t) => this.owns(t, shown)) ?? null;
+    const onScreen = this.screenName[term.id];
+    if (!onScreen) return bySession?.id ?? null;
+    const name = bySession && named(bySession);
+    if (name && sameName(name, onScreen)) return bySession.id;
+    // Only one session by that name counts: two alike say nothing about which is on screen.
+    const byName = this.list.filter((t) => {
+      const own = t.kind === "claude" ? named(t) : null;
+      return own !== null && sameName(own, onScreen);
+    });
+    return (byName.length === 1 ? byName[0] : bySession)?.id ?? null;
+  }
+
   /** Claude sessions stopped on something only the person can give, minus those put aside today. */
   get needing(): Term[] {
     return this.list.filter((t) => t.state?.activity === "needs" && !notToday.has(t.id));

@@ -2,7 +2,7 @@ import { RAIL_PAGE } from "$lib/terminal/constants";
 
 const STORAGE_KEY = "ow.sessions.folded";
 /** Sections that start folded: long lists to go over now and then, not to watch. */
-const FOLDED_AT_FIRST = ["done"];
+const FOLDED_AT_FIRST = ["done", "prs"];
 
 function load(): string[] {
   try {

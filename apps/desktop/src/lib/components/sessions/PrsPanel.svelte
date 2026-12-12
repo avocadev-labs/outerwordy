@@ -1,0 +1,175 @@
+<script lang="ts">
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { ago } from "$lib/format";
+  import { t, type Key } from "$lib/i18n/index.svelte";
+  import { field } from "$lib/stores/field.svelte";
+  import { prs } from "$lib/stores/prs.svelte";
+  import { rail } from "$lib/stores/rail.svelte";
+  import type { PrState } from "$lib/types";
+  import Sigil from "../shared/Sigil.svelte";
+
+  // The colour of each review state: green ready, amber waiting, coral needs work.
+  const COLOR: Record<PrState, string> = {
+    approved: "green",
+    reviewRequested: "amber",
+    open: "fg2",
+    changesRequested: "coral",
+    conflicts: "coral",
+  };
+  const SECTION = "prs";
+  const groupKey = (id: string) => `prs:${id}`;
+  const open = (url: string) => void openUrl(url);
+</script>
+
+{#if prs.total}
+  <section class="prs">
+    <button
+      class="head"
+      aria-expanded={!rail.isFolded(SECTION)}
+      onclick={() => rail.toggle(SECTION)}
+    >
+      <span class="arrow mono">{rail.isFolded(SECTION) ? "▸" : "▾"}</span>
+      <span class="pixel grow">{t("sessions.prs")}</span>
+      <span class="mono">{prs.total}</span>
+    </button>
+    {#if !rail.isFolded(SECTION)}
+      {#each prs.groups as group (group.id)}
+        {@const view = field.find(group.id)}
+        {@const folded = rail.isFolded(groupKey(group.id))}
+        <div class="card" style="--c:{view ? `var(--c-${view.project.domain})` : 'var(--fg3)'}">
+          <button
+            class="app"
+            aria-expanded={!folded}
+            onclick={() => rail.toggle(groupKey(group.id))}
+          >
+            <span class="arrow mono">{folded ? "▸" : "▾"}</span>
+            {#if view}
+              <Sigil cells={view.cells} progress={1} color="var(--c)" px={2} frame={false} />
+            {/if}
+            <b class="grow" dir="auto">{view?.project.title ?? group.id}</b>
+            <span class="count mono">{group.prs.length}</span>
+          </button>
+          {#if !folded}
+            {#each group.prs as pr (pr.number)}
+              <div class="pr">
+                <span class="title" dir="auto"><i class="mono">#{pr.number}</i> {pr.title}</span>
+                <div class="row">
+                  <span class="meta mono grow"
+                    >{pr.author} · {ago(pr.createdAt, "en")} ·
+                    <span style="color:var(--{COLOR[pr.state]})"
+                      >{t(`sessions.prs.state.${pr.state}` as Key)}</span
+                    ></span
+                  >
+                  {#if prs.isMerged(group.id, pr)}
+                    <span class="done">{t("sessions.prs.merged")}</span>
+                  {:else if pr.state === "approved"}
+                    {#if prs.isAsking(group.id, pr)}
+                      <button class="btn quiet sm" onclick={() => prs.cancel()}
+                        >{t("sessions.prs.keep")}</button
+                      >
+                    {/if}
+                    <button
+                      class="btn fin sm"
+                      disabled={prs.merging !== null}
+                      title={t("sessions.prs.merge.tip")}
+                      onclick={() => void prs.press(group.id, pr)}
+                      >{t(
+                        prs.isMerging(group.id, pr)
+                          ? "sessions.prs.merging"
+                          : prs.isAsking(group.id, pr)
+                            ? "sessions.prs.merge.ask"
+                            : "sessions.prs.merge",
+                      )}</button
+                    >
+                  {/if}
+                  <button class="btn ghost sm" onclick={() => open(pr.url)}
+                    >{t("sessions.prs.open")}</button
+                  >
+                </div>
+              </div>
+            {/each}
+          {/if}
+        </div>
+      {/each}
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .prs {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 9px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--violet) 8%, transparent);
+  }
+  .head,
+  .app {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: start;
+    cursor: pointer;
+  }
+  .head {
+    color: var(--violet);
+    font-size: 12px;
+  }
+  .arrow {
+    inline-size: 10px;
+    font-size: 11px;
+    color: var(--fg2);
+  }
+  .head .arrow {
+    color: inherit;
+  }
+  .card {
+    border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+    border-radius: 11px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .app {
+    inline-size: 100%;
+    padding: 8px 10px;
+    background: color-mix(in srgb, var(--c) 12%, transparent);
+    color: var(--fg);
+    font-size: 13.5px;
+  }
+  .app b {
+    font-weight: 600;
+  }
+  .count {
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+  }
+  .pr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 10px;
+    border-block-start: 1px solid var(--line);
+  }
+  .title {
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+  .title i {
+    font-style: normal;
+    color: var(--fg3);
+  }
+  .row {
+    gap: 6px;
+  }
+  .meta {
+    font-size: 10.5px;
+    color: var(--fg2);
+  }
+  .done {
+    font-size: 11.5px;
+    color: var(--violet);
+  }
+</style>

@@ -12,6 +12,7 @@ import { alerts } from "$lib/stores/alerts.svelte";
 import { claudeUpdate } from "$lib/stores/claudeUpdate.svelte";
 import { coach } from "$lib/stores/coach.svelte";
 import { field } from "$lib/stores/field.svelte";
+import { prs } from "$lib/stores/prs.svelte";
 import { terms } from "$lib/stores/terms.svelte";
 import { usage } from "$lib/stores/usage.svelte";
 import { AGENTS_REFRESH_MS, USAGE_REFRESH_MS } from "$lib/terminal/constants";
@@ -26,7 +27,7 @@ export function startBackground(): () => void {
     .load()
     .then(applyHash)
     // The self-test needs the projects, not GitHub: with many repos that refresh takes minutes.
-    .then(() => Promise.all([field.refreshGithub(), selfTest()]));
+    .then(() => Promise.all([field.refreshGithub(), prs.load(), selfTest()]));
   // One small `gh api` call; coming back to the window shows a fresh release within seconds,
   // and the gap keeps quick window switching from repeating it.
   let updateCheckedAt = 0;
@@ -47,6 +48,7 @@ export function startBackground(): () => void {
   const timers = [
     setInterval(() => field.load(), FIELD_REFRESH_MS),
     setInterval(() => field.refreshGithub(), GITHUB_REFRESH_MS),
+    setInterval(() => prs.load(), GITHUB_REFRESH_MS),
     setInterval(() => checkUpdate(0), UPDATE_CHECK_MS),
     setInterval(() => claudeUpdate.check(true), CLAUDE_UPDATE_CHECK_MS),
     setInterval(() => coach.load(), COACH_REFRESH_MS),

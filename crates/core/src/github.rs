@@ -59,9 +59,153 @@ pub fn plan(slug: &str) -> Option<Plan> {
     plan_from(&gh(&["api", "graphql", "-f", &format!("query={PLAN_QUERY}"), "-f", &format!("owner={owner}"), "-f", &format!("name={name}"), "--jq", PLAN_COUNTS])?)
 }
 
+/// Where an open pull request stands, as the rail colours it. Only an approved one without
+/// conflicts gets a Merge button.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PrState {
+    Approved,
+    ChangesRequested,
+    ReviewRequested,
+    Conflicts,
+    Open,
+}
+
+/// One open, non-draft pull request.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPr {
+    pub number: u32,
+    pub title: String,
+    pub author: String,
+    pub url: String,
+    pub created_at: String,
+    pub state: PrState,
+}
+
+/// What `gh pr list --json` answers with, only the fields read here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GhPr {
+    number: u32,
+    title: String,
+    author: GhLogin,
+    url: String,
+    created_at: String,
+    is_draft: bool,
+    mergeable: String,
+    latest_reviews: Vec<GhReview>,
+    review_requests: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct GhLogin {
+    login: String,
+}
+
+#[derive(Deserialize)]
+struct GhReview {
+    state: String,
+}
+
+const PR_FIELDS: &str = "number,title,author,url,createdAt,isDraft,mergeable,latestReviews,reviewRequests";
+
+/// Reads the latest reviews rather than `reviewDecision`, which stays empty in a repo without
+/// branch rules (all of ours), even after an approval.
+fn state_of(pr: &GhPr) -> PrState {
+    let any = |state: &str| pr.latest_reviews.iter().any(|r| r.state == state);
+    if pr.mergeable == "CONFLICTING" {
+        PrState::Conflicts
+    } else if any("CHANGES_REQUESTED") {
+        PrState::ChangesRequested
+    } else if any("APPROVED") {
+        PrState::Approved
+    } else if !pr.review_requests.is_empty() {
+        PrState::ReviewRequested
+    } else {
+        PrState::Open
+    }
+}
+
+/// The open pull requests in a `gh pr list --json` answer, drafts left out.
+fn open_prs_from(json: &str) -> Option<Vec<OpenPr>> {
+    let prs: Vec<GhPr> = serde_json::from_str(json).ok()?;
+    Some(
+        prs.into_iter()
+            .filter(|pr| !pr.is_draft)
+            .map(|pr| OpenPr {
+                state: state_of(&pr),
+                number: pr.number,
+                title: pr.title,
+                author: pr.author.login,
+                url: pr.url,
+                created_at: pr.created_at,
+            })
+            .collect(),
+    )
+}
+
+/// The open, non-draft pull requests of `owner/name`, or `None` when `gh` cannot say.
+pub fn open_prs(slug: &str) -> Option<Vec<OpenPr>> {
+    open_prs_from(&gh(&["pr", "list", "-R", slug, "--state", "open", "--limit", "50", "--json", PR_FIELDS])?)
+}
+
+/// Merges pull request `number` of `owner/name` and deletes its branch. A merge commit first,
+/// as `land.sh` does; a repo that only allows squash or rebase gets that instead.
+/// Returns why it could not merge.
+pub fn merge_pr(slug: &str, number: u32) -> Result<(), String> {
+    let number = number.to_string();
+    let mut why = String::new();
+    for method in ["--merge", "--squash", "--rebase"] {
+        let out = Command::new("gh")
+            .args(["pr", "merge", &number, "-R", slug, method, "--delete-branch"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            return Ok(());
+        }
+        why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+        if !why.contains("not allowed") {
+            break;
+        }
+    }
+    Err(why)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn pr(draft: bool, mergeable: &str, reviews: &[&str], requested: usize) -> String {
+        let reviews: Vec<String> = reviews.iter().map(|s| format!("{{\"state\":\"{s}\"}}")).collect();
+        let requests = vec!["{}"; requested].join(",");
+        format!(
+            "{{\"number\":7,\"title\":\"T\",\"author\":{{\"login\":\"dor\"}},\"url\":\"u\",\"createdAt\":\"2026-12-12T00:00:00Z\",\
+             \"isDraft\":{draft},\"mergeable\":\"{mergeable}\",\"latestReviews\":[{}],\"reviewRequests\":[{requests}]}}",
+            reviews.join(",")
+        )
+    }
+
+    fn states(prs: &[String]) -> Vec<PrState> {
+        open_prs_from(&format!("[{}]", prs.join(","))).unwrap().into_iter().map(|p| p.state).collect()
+    }
+
+    #[test]
+    fn drafts_are_left_out_and_each_pr_gets_its_state() {
+        let prs = [
+            pr(true, "MERGEABLE", &["APPROVED"], 0),
+            pr(false, "MERGEABLE", &["APPROVED"], 0),
+            pr(false, "MERGEABLE", &["APPROVED", "CHANGES_REQUESTED"], 0),
+            pr(false, "CONFLICTING", &["APPROVED"], 0),
+            pr(false, "UNKNOWN", &["COMMENTED"], 1),
+            pr(false, "MERGEABLE", &[], 0),
+        ];
+        assert_eq!(
+            states(&prs),
+            [PrState::Approved, PrState::ChangesRequested, PrState::Conflicts, PrState::ReviewRequested, PrState::Open]
+        );
+        assert_eq!(open_prs_from("not json"), None);
+    }
 
     #[test]
     fn the_four_counts_become_a_plan_and_anything_else_is_refused() {

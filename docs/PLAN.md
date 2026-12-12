@@ -168,8 +168,10 @@ matters; milestones 1 and 2 can overlap once milestone 0 is done.
 - [x] 5.2 Remove Daily moves entirely (the Today screen and day-run; project moves stay)
 - [x] 5.3 Optimize Claude › Analyze turns findings into cards like the scan's, so "Optimize all"
   covers them; the full analysis moves under "More details"
-- [ ] 5.4 Sessions rail: a collapsible "PRs waiting for merge" section under the search, grouped
-  by project (needs a mock-up first)
+- [x] 5.4 Sessions rail: a collapsible "PRs waiting for merge" section under the search, a card
+  per project, Open and (approved only, asks first) Merge per PR
+- [x] 5.5 The Notes tab follows the conversation on screen like the title (another session
+  started here shows its notes; the agents list or an outside agent says there are none)
 
 ## Risks
 

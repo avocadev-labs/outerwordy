@@ -8,6 +8,7 @@ import type {
   Config,
   Field,
   Op,
+  OpenPr,
   Patch,
   Plan,
   PastePart,
@@ -45,6 +46,11 @@ export const setZoom = (scale: number): Promise<void> => {
 export const loadReview = () => (native ? invoke<ReviewItem[]>("review") : mock.loadReview());
 export const refreshGithub = () =>
   native ? invoke<Record<string, Plan>>("refresh_github") : mock.refreshGithub();
+/** Each app's open, non-draft pull requests, by app id. Slow: one `gh` call per repo. */
+export const openPrs = () =>
+  native ? invoke<Record<string, OpenPr[]>>("prs_open") : mock.openPrs();
+export const mergePr = (project: string, number: number) =>
+  native ? invoke<void>("pr_merge", { project, number }) : mock.mergePr();
 export const addCandidate = (path: string) =>
   native ? invoke<ApplyResult>("add_candidate", { path }) : mock.addCandidate(path);
 export const excludePath = (path: string) =>

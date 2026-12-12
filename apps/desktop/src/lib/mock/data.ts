@@ -9,6 +9,7 @@ import type {
   MoveState,
   Note,
   NoteKind,
+  OpenPr,
   Plan,
   Project,
   Size,
@@ -178,6 +179,39 @@ export const plans: Record<string, Plan> = {
   "synth-lab": { done: 6, total: 12, openPrs: 0, mergedPrs: 0 },
   "erel-image-perf": { done: 3, total: 10, openPrs: 0, mergedPrs: 4 },
   cymatik: { done: 3, total: 10, openPrs: 0, mergedPrs: 0 },
+};
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+
+export const openPrs: Record<string, OpenPr[]> = {
+  partgeist: [
+    {
+      number: 27,
+      title: "Rail: PRs waiting for merge",
+      author: "alina",
+      url: "https://github.com",
+      createdAt: hoursAgo(2),
+      state: "reviewRequested",
+    },
+    {
+      number: 26,
+      title: "Title follows the conversation on screen",
+      author: "dor",
+      url: "https://github.com",
+      createdAt: hoursAgo(26),
+      state: "approved",
+    },
+  ],
+  dorcula: [
+    {
+      number: 8,
+      title: "CLAUDE.md with commands table",
+      author: "dor",
+      url: "https://github.com",
+      createdAt: hoursAgo(120),
+      state: "changesRequested",
+    },
+  ],
 };
 
 interface MoveSeed {

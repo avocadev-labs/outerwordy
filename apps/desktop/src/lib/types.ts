@@ -44,6 +44,19 @@ export interface Plan {
   mergedPrs: number;
 }
 
+/** Where an open pull request stands (`github::PrState`); only "approved" can be merged here. */
+export type PrState = "approved" | "changesRequested" | "reviewRequested" | "conflicts" | "open";
+
+/** One open, non-draft pull request of an app (`github::OpenPr`). */
+export interface OpenPr {
+  number: number;
+  title: string;
+  author: string;
+  url: string;
+  createdAt: string;
+  state: PrState;
+}
+
 export interface RepoInfo {
   path: string;
   branch?: string;
