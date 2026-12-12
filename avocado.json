@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/avocadev-labs/AvocadoSync/main/docs/avocado.schema.json",
+  "id": "outerwordy",
+  "name": "Outerwordy",
+  "type": "application",
+  "summary": "Where we work with Claude: a Claude Code terminal per app, alerts, session notes and a Coach.",
+  "bundleIdentifier": "com.outerwordy.desktop",
+  "repository": "avocadev-labs/outerwordy",
+  "icon": "apps/desktop/src-tauri/icons/icon.png",
+  "platforms": [
+    "macOS"
+  ],
+  "minimumMacOS": "12.0",
+  "architectures": [
+    "arm64"
+  ],
+  "tags": [
+    "UTILITIES"
+  ],
+  "components": [
+    {
+      "kind": "app",
+      "path": "Outerwordy.app",
+      "destination": "/Applications"
+    }
+  ],
+  "sync": [
+    {
+      "name": "Settings",
+      "path": "~/Library/Application Support/outerwordy/config.json",
+      "scope": "machine"
+    }
+  ],
+  "build": {
+    "command": "cargo build --release -q -p ow && (cd apps/desktop && pnpm install --frozen-lockfile --silent && pnpm tauri build --bundles app) && cp target/release/ow target/release/bundle/macos/Outerwordy.app/Contents/MacOS/ow && codesign --force --deep --sign - target/release/bundle/macos/Outerwordy.app",
+    "products": [
+      "target/release/bundle/macos/Outerwordy.app"
+    ]
+  }
+}
