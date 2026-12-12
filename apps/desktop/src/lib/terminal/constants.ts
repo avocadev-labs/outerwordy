@@ -45,8 +45,8 @@ export const TERMINAL_SCROLLBACK = 5000;
 export const RAIL_PAGE = 8;
 /** How often Claude's agents list is read again. */
 export const AGENTS_REFRESH_MS = 5000;
-/** How long a terminal stays quiet before its screen is read (an agent pane, for its name). */
-export const SCREEN_SETTLE_MS = 400;
+/** How long after new output a terminal's screen is read, at most once per this gap (its name). */
+export const SCREEN_SETTLE_MS = 150;
 /** How often the account and plan limits are read again; sessions save new limits each reply. */
 export const USAGE_REFRESH_MS = 30_000;
 /** How old a limits reading gets before it is marked old and asked again on window focus. */

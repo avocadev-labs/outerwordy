@@ -74,6 +74,7 @@
 
     let settle: ReturnType<typeof setTimeout> | undefined;
     const readScreen = () => {
+      settle = undefined;
       const buffer = term.buffer.active;
       const lines: string[] = [];
       for (let row = 0; row < term.rows; row++)
@@ -81,8 +82,9 @@
       onscreen?.(lines);
     };
     const written = () => {
-      if (!onscreen) return;
-      clearTimeout(settle);
+      // A read already waiting covers this output too. Waiting for quiet instead never read a
+      // working session, whose spinner redraws the screen without a pause.
+      if (!onscreen || settle !== undefined) return;
       settle = setTimeout(readScreen, SCREEN_SETTLE_MS);
     };
 
