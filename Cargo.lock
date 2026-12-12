@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "outerwordy-desktop"
-version = "0.8.35"
+version = "0.8.36"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "ow"
-version = "0.8.35"
+version = "0.8.36"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2536,7 +2536,7 @@ dependencies = [
 
 [[package]]
 name = "ow-core"
-version = "0.8.35"
+version = "0.8.36"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -2548,7 +2548,7 @@ dependencies = [
 
 [[package]]
 name = "ow-pty"
-version = "0.8.35"
+version = "0.8.36"
 dependencies = [
  "libc",
  "tempfile",
