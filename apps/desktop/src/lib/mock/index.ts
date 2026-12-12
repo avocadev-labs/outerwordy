@@ -135,6 +135,10 @@ export const continueInTerminal = async (): Promise<void> => {};
 export const refreshGithub = async (): Promise<Record<string, Plan>> => data.plans;
 export const openPrs = async (): Promise<OpenPrs> => ({
   byProject: data.openPrs,
+  apps: {
+    partgeist: { title: "Partgeist", domain: "software" },
+    dorcula: { title: "Dorcula", domain: "music" },
+  },
   failed: [{ project: "cymatik", repo: "avocadev-labs/cymatik", why: "HTTP 502: Bad Gateway" }],
 });
 export const mergePr = async (): Promise<void> => {};

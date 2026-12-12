@@ -61,7 +61,15 @@ export interface PrReadFailure {
 /** Every app's open pull requests and the repos that could not be read (`commands::prs::OpenPrs`). */
 export interface OpenPrs {
   byProject: Record<string, OpenPr[]>;
+  /** The name and colour of each app listed, since the field holds only the person's own. */
+  apps: Record<string, PrApp>;
   failed: PrReadFailure[];
+}
+
+/** What a PR card shows of its app (`commands::prs::PrApp`). */
+export interface PrApp {
+  title: string;
+  domain: Domain;
 }
 
 /** One open pull request of an app, drafts too (`github::OpenPr`). */

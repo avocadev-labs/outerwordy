@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::thread;
 
 use ow_core::github::{self, OpenPr};
+use ow_core::model::Domain;
 use ow_core::repo;
 use serde::Serialize;
 use tauri::State;
@@ -11,17 +12,37 @@ use tauri::State;
 use super::{err, slug_of, store, CmdResult};
 use crate::AppState;
 
-/// Each app's GitHub repo, by app id; apps without one are left out.
-fn slugs(state: &State<AppState>) -> CmdResult<HashMap<String, String>> {
+/// What a PR card shows of its app. The window's field holds only the person's own apps, and
+/// this section shows everyone's, so the card's name and colour come with the read.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PrApp {
+    title: String,
+    domain: Domain,
+}
+
+/// Each app's GitHub repo and how its card looks, by app id. Left out: apps without a repo,
+/// and repos that are not the team's (an upstream project an app tracks, such as a fork's
+/// source), whose pull requests are strangers' and must never meet Merge all.
+fn repos(state: &State<AppState>) -> CmdResult<HashMap<String, (String, PrApp)>> {
     let (projects, _) = store(state).load_all().map_err(err)?;
-    Ok(projects
-        .iter()
+    let orgs = github::orgs().unwrap_or_default();
+    let mut found: Vec<(String, String, PrApp)> = projects
+        .into_iter()
         .filter(|p| !p.archived)
         .filter_map(|p| {
             let info = p.local_path.as_deref().and_then(repo::inspect);
-            Some((p.id.clone(), slug_of(p, info.as_ref())?))
+            let slug = slug_of(&p, info.as_ref())?;
+            let owner = slug.split('/').next()?;
+            let ours = owner == p.owner || p.collaborators.iter().any(|c| c == owner) || orgs.iter().any(|o| o == owner);
+            ours.then(|| (p.id, slug, PrApp { title: p.title, domain: p.domain }))
         })
-        .collect())
+        .collect();
+    // Two apps can share a repo; its pull requests show once, under the app named like it.
+    let named_like = |id: &str, slug: &str| !slug.to_lowercase().ends_with(&format!("/{id}"));
+    found.sort_by(|a, b| (&a.1, named_like(&a.0, &a.1), &a.0).cmp(&(&b.1, named_like(&b.0, &b.1), &b.0)));
+    found.dedup_by(|later, first| later.1 == first.1);
+    Ok(found.into_iter().map(|(id, slug, app)| (id, (slug, app))).collect())
 }
 
 /// A repo whose pull requests could not be read, and why, so the rail can say so.
@@ -38,6 +59,8 @@ pub struct PrReadFailure {
 #[serde(rename_all = "camelCase")]
 pub struct OpenPrs {
     by_project: HashMap<String, Vec<OpenPr>>,
+    /// The name and colour of each app listed in `by_project` or `failed`.
+    apps: HashMap<String, PrApp>,
     failed: Vec<PrReadFailure>,
 }
 
@@ -46,21 +69,22 @@ pub struct OpenPrs {
 /// a repo `gh` could not read is reported instead of dropped.
 #[tauri::command(async)]
 pub fn prs_open(state: State<AppState>) -> CmdResult<OpenPrs> {
-    let slugs = slugs(&state)?;
+    let repos = repos(&state)?;
     Ok(thread::scope(|scope| {
-        let asks: Vec<_> = slugs
+        let asks: Vec<_> = repos
             .iter()
-            .map(|(id, slug)| (id, slug, scope.spawn(move || github::open_prs(slug))))
+            .map(|(id, (slug, app))| (id, slug, app, scope.spawn(move || github::open_prs(slug))))
             .collect();
-        let mut out = OpenPrs { by_project: HashMap::new(), failed: Vec::new() };
-        for (id, slug, ask) in asks {
+        let mut out = OpenPrs { by_project: HashMap::new(), apps: HashMap::new(), failed: Vec::new() };
+        for (id, slug, app, ask) in asks {
             match ask.join().unwrap_or_else(|_| Err("the read stopped".into())) {
-                Ok(prs) if !prs.is_empty() => {
+                Ok(prs) if prs.is_empty() => continue,
+                Ok(prs) => {
                     out.by_project.insert(id.clone(), prs);
                 }
-                Ok(_) => {}
                 Err(why) => out.failed.push(PrReadFailure { project: id.clone(), repo: slug.clone(), why }),
             }
+            out.apps.insert(id.clone(), app.clone());
         }
         out
     }))
@@ -70,6 +94,6 @@ pub fn prs_open(state: State<AppState>) -> CmdResult<OpenPrs> {
 /// asks the person first.
 #[tauri::command(async)]
 pub fn pr_merge(state: State<AppState>, project: String, number: u32, draft: bool) -> CmdResult<()> {
-    let slug = slugs(&state)?.remove(&project).ok_or_else(|| format!("{project} has no GitHub repo"))?;
+    let (slug, _) = repos(&state)?.remove(&project).ok_or_else(|| format!("{project} has no GitHub repo"))?;
     github::merge_pr(&slug, number, draft)
 }

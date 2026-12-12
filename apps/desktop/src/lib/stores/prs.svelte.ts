@@ -1,7 +1,7 @@
 import * as api from "$lib/api";
 import { t } from "$lib/i18n/index.svelte";
 import { resolvePrompt } from "$lib/resolvePrompt";
-import type { OpenPr, PrReadFailure } from "$lib/types";
+import type { OpenPr, PrApp, PrReadFailure } from "$lib/types";
 import { field } from "./field.svelte";
 import { nav } from "./nav.svelte";
 import { terms } from "./terms.svelte";
@@ -28,6 +28,8 @@ class PrsStore {
   asking = $state<string | null>(null);
   /** The pull request being merged now. */
   merging = $state<string | null>(null);
+  /** The name and colour of each app in the last read. */
+  apps = $state<Record<string, PrApp>>({});
   /** Repos whose pull requests could not be read in the last read. */
   failed = $state<PrReadFailure[]>([]);
   /** The Merge all (or Merge these) that was pressed once and now asks to be confirmed. */
@@ -44,12 +46,23 @@ class PrsStore {
   /** Pull requests whose Resolve conflicts session is being started right now. */
   private starting = new Set<string>();
 
-  /** The apps with open pull requests that are on this person's field, in field order. */
+  /**
+   * Every app with open pull requests, the other person's too: this person's own in field
+   * order first, then the rest by name. The field holds only this person's apps, so the list
+   * comes from the read, not from it.
+   */
   get groups(): { id: string; prs: OpenPr[] }[] {
-    return field.projects.flatMap(({ project }) => {
-      const prs = this.byProject[project.id];
-      return prs?.length ? [{ id: project.id, prs }] : [];
-    });
+    const order = new Map(field.projects.map(({ project }, i) => [project.id, i]));
+    const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+    return Object.entries(this.byProject)
+      .filter(([, prs]) => prs.length)
+      .sort(([a], [b]) => rank(a) - rank(b) || this.title(a).localeCompare(this.title(b)))
+      .map(([id, prs]) => ({ id, prs }));
+  }
+
+  /** An app's name for its card: the field's when it is this person's, else the read's. */
+  title(id: string): string {
+    return field.find(id)?.project.title ?? this.apps[id]?.title ?? id;
   }
 
   get total(): number {
@@ -63,6 +76,7 @@ class PrsStore {
     try {
       const read = await api.openPrs();
       this.byProject = read.byProject;
+      this.apps = read.apps;
       this.failed = read.failed;
       this.merged = [];
       this.readAt = new Date().toISOString();

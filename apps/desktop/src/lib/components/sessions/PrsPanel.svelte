@@ -103,7 +103,8 @@
       {#each prs.groups as group (group.id)}
         {@const view = field.find(group.id)}
         {@const folded = rail.isFolded(groupKey(group.id))}
-        <div class="card" style="--c:{view ? `var(--c-${view.project.domain})` : 'var(--fg3)'}">
+        {@const domain = view?.project.domain ?? prs.apps[group.id]?.domain}
+        <div class="card" style="--c:{domain ? `var(--c-${domain})` : 'var(--fg3)'}">
           <button
             class="app"
             aria-expanded={!folded}
@@ -113,7 +114,7 @@
             {#if view}
               <Sigil cells={view.cells} progress={1} color="var(--c)" px={2} frame={false} />
             {/if}
-            <b class="grow" dir="auto">{view?.project.title ?? group.id}</b>
+            <b class="grow" dir="auto">{prs.title(group.id)}</b>
             <span class="count mono">{group.prs.length}</span>
           </button>
           {#if !folded}
