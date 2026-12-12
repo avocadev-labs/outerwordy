@@ -24,7 +24,9 @@ Released only through Avocado Sync, like every other app of ours: `avocado.json`
 `scripts/avocado-build.sh` (`ow` + the Tauri `.app`, `ow` copied inside, ad-hoc signed) and
 Avocado Sync versions, signs, publishes and installs it on every Mac. Bump `version` in
 `Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json` and `apps/desktop/package.json` together
-before a hand release: `avosync release` refuses a bundle whose version differs. The old
+before a hand release: `avosync release` refuses a bundle whose version differs. An automatic
+publish only stamps the bundle's Info.plist, so without that bump the app and `ow` still report
+the old number inside while Avocado Sync shows the new one. The old
 `scripts/release.sh` and its `Outerwordy-macos-arm64.tar.gz` asset are retired (last: v0.8.40).
 
 The in-app updater (`crates/core/src/update.rs`, `ow update`) is still in the code until its

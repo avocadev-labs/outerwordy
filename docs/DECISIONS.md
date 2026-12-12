@@ -103,7 +103,7 @@ take a look" but never ticks it: whether the result is good is the person's call
 The repo is private, so the Tauri updater's public endpoint and signing keys do not fit. The app
 asks `gh api repos/<repo>/releases/latest`, downloads the asset with `gh release download`, swaps
 its own bundle, re-signs ad hoc and reopens (`crates/core/src/update.rs`). Builds are ad-hoc
-signed and Apple Silicon only. `scripts/release.sh` publishes; `scripts/install-outerwordy.sh` is
+signed and Apple Silicon only. `scripts/release.sh` publishes (retired 2026-12-12: Avocado Sync releases now); `scripts/install-outerwordy.sh` is
 the one file to send a new person.
 
 ## 2026-11-25 — Sessions are home; the app does the housekeeping Dor cannot
