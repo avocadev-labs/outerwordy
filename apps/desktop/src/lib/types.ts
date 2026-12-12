@@ -51,6 +51,19 @@ export interface Plan {
 export type PrState =
   "approved" | "changesRequested" | "reviewRequested" | "conflicts" | "draft" | "open";
 
+/** A repo whose pull requests could not be read, and why (`commands::prs::PrReadFailure`). */
+export interface PrReadFailure {
+  project: string;
+  repo: string;
+  why: string;
+}
+
+/** Every app's open pull requests and the repos that could not be read (`commands::prs::OpenPrs`). */
+export interface OpenPrs {
+  byProject: Record<string, OpenPr[]>;
+  failed: PrReadFailure[];
+}
+
 /** One open pull request of an app, drafts too (`github::OpenPr`). */
 export interface OpenPr {
   number: number;

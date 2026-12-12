@@ -12,7 +12,7 @@ import type {
   PastePart,
   MovePatch,
   NotePatch,
-  OpenPr,
+  OpenPrs,
   Patch,
   PersonDay,
   Plan,
@@ -133,7 +133,10 @@ export const saveConfig = async (c: Partial<Config>): Promise<Config> =>
 export const syncNow = async (): Promise<SyncReport> => ok;
 export const continueInTerminal = async (): Promise<void> => {};
 export const refreshGithub = async (): Promise<Record<string, Plan>> => data.plans;
-export const openPrs = async (): Promise<Record<string, OpenPr[]>> => data.openPrs;
+export const openPrs = async (): Promise<OpenPrs> => ({
+  byProject: data.openPrs,
+  failed: [{ project: "cymatik", repo: "avocadev-labs/cymatik", why: "HTTP 502: Bad Gateway" }],
+});
 export const mergePr = async (): Promise<void> => {};
 export const reveal = async (): Promise<void> => {};
 export const excludePath = async (path: string): Promise<Config> => {

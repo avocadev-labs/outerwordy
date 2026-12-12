@@ -151,16 +151,32 @@ fn open_prs_from(json: &str) -> Option<Vec<OpenPr>> {
     )
 }
 
-/// The open pull requests of `owner/name`, or `None` when `gh` cannot say.
-pub fn open_prs(slug: &str) -> Option<Vec<OpenPr>> {
-    open_prs_from(&gh(&["pr", "list", "-R", slug, "--state", "open", "--limit", "50", "--json", PR_FIELDS])?)
+/// The open pull requests of `owner/name`, or why `gh` could not list them.
+pub fn open_prs(slug: &str) -> Result<Vec<OpenPr>, String> {
+    let out = Command::new("gh")
+        .args(["pr", "list", "-R", slug, "--state", "open", "--limit", "50", "--json", PR_FIELDS])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    open_prs_from(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| "gh gave an answer that could not be read".into())
 }
 
 /// Merges pull request `number` of `owner/name` and deletes its branch. A merge commit first,
 /// as `land.sh` does; a repo that only allows squash or rebase gets that instead.
-/// Returns why it could not merge.
-pub fn merge_pr(slug: &str, number: u32) -> Result<(), String> {
+/// A draft is marked ready first, since GitHub refuses to merge one. Returns why it could not merge.
+pub fn merge_pr(slug: &str, number: u32, draft: bool) -> Result<(), String> {
     let number = number.to_string();
+    if draft {
+        let out = Command::new("gh")
+            .args(["pr", "ready", &number, "-R", slug])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        }
+    }
     let mut why = String::new();
     for method in ["--merge", "--squash", "--rebase"] {
         let out = Command::new("gh")

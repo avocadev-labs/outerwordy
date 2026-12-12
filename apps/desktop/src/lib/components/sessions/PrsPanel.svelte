@@ -3,7 +3,7 @@
   import { ago } from "$lib/format";
   import { t, type Key } from "$lib/i18n/index.svelte";
   import { field } from "$lib/stores/field.svelte";
-  import { prs } from "$lib/stores/prs.svelte";
+  import { mergeable, prs, type Scope } from "$lib/stores/prs.svelte";
   import { rail } from "$lib/stores/rail.svelte";
   import type { PrState } from "$lib/types";
   import Sigil from "../shared/Sigil.svelte";
@@ -26,7 +26,30 @@
   const open = (url: string) => void openUrl(url);
 </script>
 
-{#if prs.total}
+{#snippet bulkBar(scope: Scope, count: number, quiet: boolean)}
+  <div class="bulk">
+    {#if prs.bulk?.scope === scope}
+      <span class="progress" aria-live="polite">{t("sessions.prs.all.progress", prs.bulk)}</span>
+    {:else if prs.bulkAsking === scope}
+      <button class="btn fin sm" disabled={prs.busy} onclick={() => void prs.pressAll(scope)}
+        >{t("sessions.prs.all.ask", { n: count })}</button
+      >
+      <button class="btn quiet sm" onclick={() => prs.cancelAll()}>{t("sessions.prs.keep")}</button>
+    {:else}
+      <button
+        class="btn sm"
+        class:all={!quiet}
+        class:these={quiet}
+        disabled={prs.busy}
+        title={t("sessions.prs.all.tip")}
+        onclick={() => void prs.pressAll(scope)}
+        >{t(quiet ? "sessions.prs.these" : "sessions.prs.all", { n: count })}</button
+      >
+    {/if}
+  </div>
+{/snippet}
+
+{#if prs.total || prs.failed.length}
   <section class="prs">
     <div class="top">
       <button
@@ -66,6 +89,17 @@
           ? t("sessions.prs.reading")
           : t("sessions.prs.read", { ago: ago(prs.readAt ?? undefined, "en") })}</span
       >
+      {#if prs.failed.length}
+        <span class="failed mono" title={prs.failed.map((f) => `${f.repo}: ${f.why}`).join("\n")}
+          >{t("sessions.prs.failed", {
+            n: prs.failed.length,
+            repos: prs.failed.map((f) => f.repo.split("/")[1]).join(", "),
+          })}</span
+        >
+      {/if}
+      {#if prs.ready("all").length}
+        {@render bulkBar("all", prs.ready("all").length, false)}
+      {/if}
       {#each prs.groups as group (group.id)}
         {@const view = field.find(group.id)}
         {@const folded = rail.isFolded(groupKey(group.id))}
@@ -83,22 +117,25 @@
             <span class="count mono">{group.prs.length}</span>
           </button>
           {#if !folded}
+            {#if prs.ready(group.id).length > 1}
+              {@render bulkBar(group.id, prs.ready(group.id).length, true)}
+            {/if}
             {#each group.prs as pr (pr.number)}
               <div class="pr">
                 <span class="title" dir="auto"><i class="mono">#{pr.number}</i> {pr.title}</span>
+                <span class="meta mono"
+                  ><span style="color:var(--{authorColor(pr.author)})">{pr.author}</span> · {ago(
+                    pr.createdAt,
+                    "en",
+                  )} ·
+                  <span style="color:var(--{COLOR[pr.state]})"
+                    >{t(`sessions.prs.state.${pr.state}` as Key)}</span
+                  ></span
+                >
                 <div class="row">
-                  <span class="meta mono grow"
-                    ><span style="color:var(--{authorColor(pr.author)})">{pr.author}</span> · {ago(
-                      pr.createdAt,
-                      "en",
-                    )} ·
-                    <span style="color:var(--{COLOR[pr.state]})"
-                      >{t(`sessions.prs.state.${pr.state}` as Key)}</span
-                    ></span
-                  >
                   {#if prs.isMerged(group.id, pr)}
                     <span class="done">{t("sessions.prs.merged")}</span>
-                  {:else if pr.state === "approved"}
+                  {:else if mergeable(pr)}
                     {#if prs.isAsking(group.id, pr)}
                       <button class="btn quiet sm" onclick={() => prs.cancel()}
                         >{t("sessions.prs.keep")}</button
@@ -106,7 +143,7 @@
                     {/if}
                     <button
                       class="btn fin sm"
-                      disabled={prs.merging !== null}
+                      disabled={prs.busy}
                       title={t("sessions.prs.merge.tip")}
                       onclick={() => void prs.press(group.id, pr)}
                       >{t(
@@ -246,12 +283,51 @@
     color: var(--fg3);
   }
   .row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
     gap: 6px;
     flex-wrap: wrap;
   }
   .meta {
     font-size: 10.5px;
     color: var(--fg2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bulk {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .card .bulk {
+    padding: 6px 10px;
+    border-block-start: 1px solid var(--line);
+  }
+  .prs > .bulk {
+    justify-content: flex-start;
+  }
+  .all {
+    background: var(--violet);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+  .these {
+    background: transparent;
+    border: 1px solid color-mix(in srgb, var(--violet) 50%, transparent);
+    color: var(--violet);
+  }
+  .progress {
+    font-size: 12px;
+    color: var(--violet);
+  }
+  .failed {
+    font-size: 10.5px;
+    color: var(--amber);
+    margin-block-start: -6px;
   }
   .done {
     font-size: 11.5px;
