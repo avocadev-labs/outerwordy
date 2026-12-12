@@ -265,6 +265,13 @@ mod tests {
     }
 
     #[test]
+    fn no_avosync_anywhere_says_to_install_avocado_sync() {
+        let missing = Path::new("/nonexistent/AvocadoSync");
+        assert_eq!(find_avosync(Some(OsStr::new("/nonexistent")), missing), None);
+        assert!(NO_AVOSYNC.contains("Avocado Sync"));
+    }
+
+    #[test]
     fn the_error_is_the_last_line_avosync_printed() {
         assert_eq!(last_line("downloading\nerror: signature invalid\n\n"), Some("signature invalid"));
         assert_eq!(last_line("  \n"), None);

@@ -68,8 +68,7 @@ export async function onSynced(handler: (report: SyncReport) => void): Promise<(
 export const appVersion = () => (native ? invoke<string>("app_version") : mock.appVersion());
 export const checkUpdate = () =>
   native ? invoke<Update | null>("update_check") : mock.checkUpdate();
-export const applyUpdate = (update: Update) =>
-  native ? invoke<void>("update_apply", { update }) : mock.applyUpdate();
+export const applyUpdate = () => (native ? invoke<void>("update_apply") : mock.applyUpdate());
 /** `refresh` runs `brew update` first (seconds); without it the answer comes from disk. */
 export const checkClaudeUpdate = (refresh: boolean) =>
   native
