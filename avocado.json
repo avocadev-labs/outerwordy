@@ -30,11 +30,5 @@
       "path": "~/Library/Application Support/outerwordy/config.json",
       "scope": "machine"
     }
-  ],
-  "build": {
-    "command": "cargo build --release -q -p ow && (cd apps/desktop && pnpm install --frozen-lockfile --silent && pnpm tauri build --bundles app) && cp target/release/ow target/release/bundle/macos/Outerwordy.app/Contents/MacOS/ow && codesign --force --deep --sign - target/release/bundle/macos/Outerwordy.app",
-    "products": [
-      "target/release/bundle/macos/Outerwordy.app"
-    ]
-  }
+  ]
 }
