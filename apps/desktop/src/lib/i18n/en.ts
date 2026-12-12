@@ -510,6 +510,8 @@ export const en = {
   "coach.analyze.when": "ran {ago} ago",
   "coach.analyze.failed": "The analysis failed: {error}",
   "coach.analyze.noHost": "No app with a folder on this Mac to run the analysis in.",
+  "coach.analyze.tasks": "Its tasks are the Analysis cards below; Optimize all includes them.",
+  "coach.analyze.details": "More details: the full analysis",
   "coach.rescan": "Scan again",
   "coach.rescanned": "Scanned: {n} suggestions on offer",
   "coach.going": "In progress",
@@ -525,6 +527,9 @@ export const en = {
   "coach.kind.claudeMd": "CLAUDE.md",
   "coach.kind.agent": "Agent",
   "coach.kind.supervisor": "Supervisor",
+  "coach.kind.task": "Analysis",
+  "coach.where.task":
+    "A new Claude session in that app on a new branch, or in the shared config as a pull request for Alina. Claude does not merge it.",
   "coach.scope.all": "all apps",
   "coach.makes.rule": "Adds one line to the shared rules, as a pull request for Alina.",
   "coach.makes.skill":

@@ -2,7 +2,8 @@
 // reads, so it stays as written here and is not translated or shortened in the window.
 
 import type { Term } from "$lib/terminal/types";
-import type { Finding, HabitId } from "./types";
+import { SHARED_APP, TASKS_HEADING } from "./tasks";
+import type { AnalysisTask, Finding, HabitId } from "./types";
 
 /** How a session finds the shared config repo and what it must not do there. */
 const SHARED_CONFIG_LOOKUP = `the shared Claude config repo is the clone of the "alina-infra" marketplace listed in ~/.claude/plugins/known_marketplaces.json`;
@@ -102,6 +103,20 @@ ${CLAUDE_MD_TASK}
 
 Do not stop to ask me about each project; decide routine questions yourself. When a project cannot be done (no code, a broken repo), note why and go on. Finish with one short line per project: done or not, and the branch.`;
 
+/**
+ * The session for one task the analysis named. `shared` when it belongs in the shared config,
+ * which has its own branch-and-pull-request rules; otherwise it runs in its app.
+ */
+const taskPrompt = (task: AnalysisTask, shared: boolean): string =>
+  `The Outerwordy Coach's analysis of how I work with Claude found this worth doing:
+
+${task.title}
+Why: ${task.why}
+What to do: ${task.does}
+
+${shared ? SHARED_CONFIG : "Read the relevant code and docs first. Work on a new branch, commit it, and push the branch if the repo has a remote. Do not merge."}
+Finish with two short plain sentences: what you changed and where it is.`;
+
 /** What a habit asks for beyond its rule line. */
 function extraTask(id: HabitId, examples: string[]): string {
   if (id === "hardware-steps") return `\n${HARDWARE_SKILL}\n`;
@@ -114,6 +129,7 @@ function extraTask(id: HabitId, examples: string[]): string {
  * open in this window, which a supervisor coordinates.
  */
 export function promptFor(finding: Finding, open: Term[]): string {
+  if (finding.task) return taskPrompt(finding.task, finding.project === null);
   if (finding.kind === "claudeMd") return CLAUDE_MD_PROMPT;
   if (finding.kind === "supervisor")
     return supervisorPrompt(
@@ -141,7 +157,7 @@ const ledgerLine = ({ finding, standing }: Ledger): string =>
  * do next. Its answer is the report the Coach screen shows, so it is shaped for that page: `##`
  * headings and `- ` lines. The run cannot write anything, so it names steps and files none.
  */
-export const analysisPrompt = (ledger: Ledger[]): string =>
+export const analysisPrompt = (ledger: Ledger[], apps: string[]): string =>
   `Review how I work with Claude Code and what the Outerwordy Coach has suggested, then tell me what to improve next. This is a report that runs in the background and is shown on a page: you cannot change files, open pull requests or ask me anything, so do not offer to and do not end with a question.
 
 The Coach counts phrases in ~/.claude/history.jsonl and looks for CLAUDE.md files. What it has suggested so far:
@@ -152,12 +168,14 @@ Read:
 2. The latest 400 lines of ~/.claude/history.jsonl (one JSON object per line: what I typed, the project, the time).
 3. For every suggestion that is not landed: whether its marker or CLAUDE.md exists, and whether a pull request for it is waiting (${SHARED_CONFIG_LOOKUP}, then gh pr list there).
 
-Reply with the report only, no preamble. Use exactly these four headings, each a line starting with "## ", and under each one short plain line per point starting with "- ". No bold, no tables, no numbered lists.
+Reply with the report only, no preamble. Use exactly these four headings, each a line starting with "## ", and under each one short plain line per point starting with "- ". No bold, no tables, no numbered lists. The page turns each line under the last heading into a card with a button that starts a Claude session for it.
 ## Suggested, not done yet
 Each suggestion: whether it landed, is stuck (and on what) or never started, and the one action that finishes it.
 ## Worth improving next
 Instructions I keep retyping, corrections and frustrations in my prompts that no rule, skill, agent or CLAUDE.md covers yet. For each: how often, one or two of my own words as evidence, and what to add.
 ## Rules I keep repeating anyway
 Rules already in place that I still type, and why they may not be working.
-## Top 3
-The three most valuable next steps, first one first. For each, the app it belongs to: the shared config for a rule, a skill or an agent; otherwise the project it is about.`;
+## ${TASKS_HEADING}
+At most five steps worth doing next, most valuable first, each exactly one line of four fields separated by " | ":
+- app | what to do, as a short title | why, with how often or my own words as evidence | what a Claude session should do, concretely
+The app is "${SHARED_APP}" for a rule, a skill, an agent or a hook in the shared config; otherwise one of these app ids: ${apps.join(", ") || "none"}. Leave out steps the Coach already suggested above. No "|" inside a field.`;

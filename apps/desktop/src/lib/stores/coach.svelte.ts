@@ -6,6 +6,7 @@ import {
   promptFor,
   type Ledger,
 } from "$lib/coach/prompts";
+import { readReport } from "$lib/coach/tasks";
 import type { Finding } from "$lib/coach/types";
 import { i18n } from "$lib/i18n/index.svelte";
 import * as terminal from "$lib/terminal/api";
@@ -131,6 +132,27 @@ class CoachStore {
   analyzing = $state(false);
   /** Why the latest analysis failed, shown on the Coach screen. */
   analysisError = $state<string | null>(null);
+  /** The latest report read as task cards plus the text shown under "More details". */
+  private read = $derived(
+    this.report
+      ? readReport(this.report.text, (id) => field.find(id) !== undefined)
+      : { tasks: [], details: "" },
+  );
+
+  /** The report's text without its tasks, for "More details". */
+  get details(): string {
+    return this.read.details;
+  }
+
+  /** How many cards the latest report turned into. */
+  get taskCount(): number {
+    return this.read.tasks.length;
+  }
+
+  /** The scan's suggestions and the analysis's tasks, as one list of cards. */
+  private get all(): Finding[] {
+    return [...this.findings, ...this.read.tasks];
+  }
 
   /** Scans again. Cheap: it reads the prompt history and looks for a file per project. */
   async load(): Promise<void> {
@@ -145,7 +167,7 @@ class CoachStore {
 
   /** A started suggestion the scan no longer reports has landed: its marker is in place. */
   private finishLanded(): void {
-    const ids = new Set(this.findings.map((f) => f.id));
+    const ids = new Set(this.all.map((f) => f.id));
     const kept = Object.entries(this.started).filter(([id]) => ids.has(id));
     if (kept.length === Object.keys(this.started).length) return;
     this.started = Object.fromEntries(kept);
@@ -161,7 +183,7 @@ class CoachStore {
   /** Every suggestion the scan reports and where it stands: what the analysis session starts from. */
   get ledger(): Ledger[] {
     const now = Date.now();
-    return this.findings.map((finding) => {
+    return this.all.map((finding) => {
       const started = this.started[finding.id];
       const standing = field.isDismissed(finding.id)
         ? "never"
@@ -192,9 +214,11 @@ class CoachStore {
     this.analyzing = true;
     this.analysisError = null;
     try {
-      const reply = await terminal.ask(host, "coach", analysisPrompt(this.ledger));
+      const apps = field.projects.map((p) => p.project.id);
+      const reply = await terminal.ask(host, "coach", analysisPrompt(this.ledger, apps));
       this.report = { text: reply.text, at: Date.now() };
       save(REPORT_KEY, this.report);
+      this.finishLanded();
     } catch (e) {
       this.analysisError = String(e);
     } finally {
@@ -205,14 +229,14 @@ class CoachStore {
   /** The suggestions on offer right now. */
   get open(): Finding[] {
     const now = Date.now();
-    return this.findings.filter(
+    return this.all.filter(
       (f) => (this.snoozed[f.id] ?? 0) < now && !this.started[f.id] && !field.isDismissed(f.id),
     );
   }
 
   /** Suggestions a session was started for and that have not landed yet. */
   get inProgress(): { finding: Finding; started: Started }[] {
-    return this.findings.flatMap((finding) => {
+    return this.all.flatMap((finding) => {
       const started = this.started[finding.id];
       return started && !field.isDismissed(finding.id) ? [{ finding, started }] : [];
     });
@@ -261,15 +285,15 @@ class CoachStore {
   /**
    * "Optimize all": every open suggestion at once. The habits share one session and one
    * shared-config pull request; the missing CLAUDE.md files share one supervising session that
-   * hands each app to a subagent; a supervisor suggestion gets a session in its own app.
-   * Returns how many sessions could not start.
+   * hands each app to a subagent; a supervisor suggestion and each analysis task get a session
+   * of their own. Returns how many sessions could not start.
    */
   async createAll(): Promise<number> {
     const open = this.open;
-    const habits = open.filter((f) => !f.project);
+    const habits = open.filter((f) => !f.project && f.kind !== "task");
     const docs = open.filter((f) => f.kind === "claudeMd" && f.project);
     const jobs: Job[] = open
-      .filter((f) => f.project && f.kind !== "claudeMd")
+      .filter((f) => f.kind === "task" || (f.project && f.kind !== "claudeMd"))
       .map((f) => ({ findings: [f], prompt: promptFor(f, terms.list) }));
     if (docs.length) jobs.unshift(this.claudeMdJob(docs));
     if (habits.length) jobs.unshift({ findings: habits, prompt: habitsPrompt(habits) });

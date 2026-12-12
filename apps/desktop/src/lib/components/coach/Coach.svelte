@@ -16,6 +16,7 @@
     agent: "pink",
     claudeMd: "amber",
     supervisor: "green",
+    task: "sky",
   };
   /** Kinds about one app, whose title and reason name the app rather than a habit. */
   const perApp = (f: Finding) => f.kind === "claudeMd" || f.kind === "supervisor";
@@ -30,13 +31,19 @@
   const appTitle = (f: Finding) =>
     (f.project && field.find(f.project)?.project.title) || f.project || "";
   const title = (f: Finding) =>
-    perApp(f)
-      ? t(`coach.${f.kind}.title` as Key, { p: appTitle(f), n: f.sessions })
-      : t(`coach.${f.id}.title` as Key);
+    f.task
+      ? f.task.title
+      : perApp(f)
+        ? t(`coach.${f.kind}.title` as Key, { p: appTitle(f), n: f.sessions })
+        : t(`coach.${f.id}.title` as Key);
   const why = (f: Finding) =>
-    perApp(f)
-      ? t(`coach.${f.kind}.why` as Key, { n: f.sessions })
-      : t(`coach.${f.id}.why` as Key, { n: f.sessions });
+    f.task
+      ? f.task.why
+      : perApp(f)
+        ? t(`coach.${f.kind}.why` as Key, { n: f.sessions })
+        : t(`coach.${f.id}.why` as Key, { n: f.sessions });
+  /** The line under a closed card: what accepting it does. */
+  const makes = (f: Finding) => f.task?.does ?? t(`coach.makes.${f.kind}` as Key);
 
   async function create(finding: Finding) {
     starting = finding.id;
@@ -50,7 +57,7 @@
     starting = null;
   }
 
-  const reportLines = $derived(coach.report ? parseLines(coach.report.text) : []);
+  const reportLines = $derived(parseLines(coach.details));
   let scanning = $state(false);
 
   async function rescan() {
@@ -105,17 +112,23 @@
         </p>
       {/if}
       {#if coach.report}
-        <div class="lines" class:stale={coach.analyzing} dir="auto">
-          {#each reportLines as line, i (i)}
-            {#if line.kind === "heading"}
-              <h4 class="pixel">{line.text}</h4>
-            {:else if line.kind === "text"}
-              <p>{line.text}</p>
-            {:else}
-              <div class="bullet"><i aria-hidden="true">·</i><span>{line.text}</span></div>
-            {/if}
-          {/each}
-        </div>
+        {#if coach.taskCount}<p class="mono">{t("coach.analyze.tasks")}</p>{/if}
+        {#if reportLines.length}
+          <details>
+            <summary>{t("coach.analyze.details")}</summary>
+            <div class="lines" class:stale={coach.analyzing} dir="auto">
+              {#each reportLines as line, i (i)}
+                {#if line.kind === "heading"}
+                  <h4 class="pixel">{line.text}</h4>
+                {:else if line.kind === "text"}
+                  <p>{line.text}</p>
+                {:else}
+                  <div class="bullet"><i aria-hidden="true">·</i><span>{line.text}</span></div>
+                {/if}
+              {/each}
+            </div>
+          </details>
+        {/if}
       {/if}
     </section>
   {/if}
@@ -159,7 +172,7 @@
         <article class="panel tint" class:open style="--c:var(--{COLOR[finding.kind]})">
           <button class="face" aria-expanded={open} onclick={() => toggle(finding.id)}>
             <span class="row">
-              <span class="pill">{t(`coach.kind.${finding.kind}`)}</span>
+              <span class="pill">{t(`coach.kind.${finding.kind}` as Key)}</span>
               <span class="pill" style="--c:var(--fg2)"
                 ><bdi>{finding.project ? appTitle(finding) : t("coach.scope.all")}</bdi></span
               >
@@ -172,7 +185,9 @@
           {#if open}
             <div class="detail">
               <b>{t("coach.adds")}</b>
-              {#if perApp(finding)}
+              {#if finding.task}
+                <p dir="auto">{finding.task.does}</p>
+              {:else if perApp(finding)}
                 <p>{t(`coach.${finding.kind}.adds` as Key)}</p>
               {:else}
                 <blockquote dir="auto">{ruleOf(finding.id as HabitId)}</blockquote>
@@ -198,7 +213,7 @@
               </details>
             </div>
           {:else}
-            <p class="makes">{t(`coach.makes.${finding.kind}`)}</p>
+            <p class="makes" dir="auto">{makes(finding)}</p>
           {/if}
           <div class="row acts">
             <button

@@ -2,9 +2,18 @@
 
 /**
  * What a finding would create: a project's CLAUDE.md, a shared rule, a shared skill, subagents,
- * or a supervisor session over an app's open sessions.
+ * or a supervisor session over an app's open sessions. `task` is the window's own: a step the
+ * "Analyze with Claude" report named (`coach/tasks.ts`); the core never sends it.
  */
-export type FindingKind = "claudeMd" | "rule" | "skill" | "agent" | "supervisor";
+export type FindingKind = "claudeMd" | "rule" | "skill" | "agent" | "supervisor" | "task";
+
+/** A task from the analysis, in Claude's own words. */
+export interface AnalysisTask {
+  title: string;
+  why: string;
+  /** What the session will do, shown on the card and handed to Claude. */
+  does: string;
+}
 
 /** The habits the core looks for in the prompt history, by id. */
 export type HabitId =
@@ -27,4 +36,6 @@ export interface Finding {
   sessions: number;
   /** A few of the person's own prompts that carried it, or the open sessions' goals, shortened. */
   examples: string[];
+  /** Set only on a `task` finding. */
+  task?: AnalysisTask;
 }
