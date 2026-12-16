@@ -61,6 +61,17 @@
     <div class="set">
       <span class="pixel">{t("settings.sounds")}</span>
       <div class="sounds">
+        <label class="volume"
+          >{t("settings.sounds.volume")}
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={alerts.volume}
+            oninput={(e) => alerts.setVolume(Number(e.currentTarget.value))}
+          />
+          <span class="mono">{alerts.volume}%</span></label
+        >
         {#each ALERT_SOUNDS as name (name)}
           <span class="seg">
             <button
@@ -203,5 +214,15 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+  }
+  .volume {
+    display: flex;
+    flex-basis: 100%;
+    gap: 10px;
+    align-items: center;
+  }
+  .volume input {
+    flex: 1;
+    max-width: 260px;
   }
 </style>
