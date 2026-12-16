@@ -30,6 +30,17 @@ const SOUND_DEFAULTS: Record<SoundName, boolean> = {
   alina: true,
 };
 const STORAGE_KEY = "ow.sounds";
+const VOLUME_KEY = "ow.soundVolume";
+
+/** The saved alert volume, 0 to 100; full volume when nothing valid is saved. */
+function loadVolume(): number {
+  try {
+    const saved = Number(localStorage.getItem(VOLUME_KEY) ?? "100");
+    return Number.isFinite(saved) ? Math.min(100, Math.max(0, Math.round(saved))) : 100;
+  } catch {
+    return 100;
+  }
+}
 
 function loadSounds(): Record<SoundName, boolean> {
   try {
@@ -44,6 +55,8 @@ function loadSounds(): Record<SoundName, boolean> {
 class AlertStore {
   /** Which alert sounds are switched on. Per Mac, like the sessions themselves. */
   sounds = $state<Record<SoundName, boolean>>(loadSounds());
+  /** How loud every alert sound plays, 0 to 100. Per Mac. */
+  volume = $state<number>(loadVolume());
 
   /** Starts listening to session changes. Safe to call again. */
   start(): void {
@@ -83,13 +96,22 @@ class AlertStore {
     }
   }
 
+  setVolume(value: number): void {
+    this.volume = Math.min(100, Math.max(0, Math.round(value)));
+    try {
+      localStorage.setItem(VOLUME_KEY, String(this.volume));
+    } catch {
+      // Without storage the choice lasts until the window closes.
+    }
+  }
+
   /** Plays a sound whatever its switch says: the Test button. */
   test(name: SoundName): void {
-    void api.playSound(name);
+    void api.playSound(name, this.volume);
   }
 
   private ring(name: SoundName): void {
-    if (this.sounds[name]) void api.playSound(name);
+    if (this.sounds[name]) void api.playSound(name, this.volume);
   }
 
   /**

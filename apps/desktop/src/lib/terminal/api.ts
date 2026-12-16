@@ -156,9 +156,9 @@ export const termEnd = (id: string) =>
 export const notify = (title: string, body: string) =>
   native ? invoke<void>("notify", { title, body }) : Promise.resolve();
 
-/** Plays one alert sound. A plain browser stays silent. */
-export const playSound = (name: SoundName) =>
-  native ? invoke<void>("play_sound", { name }) : Promise.resolve();
+/** Plays one alert sound at `volume` (0 to 100). A plain browser stays silent. */
+export const playSound = (name: SoundName, volume: number) =>
+  native ? invoke<void>("play_sound", { name, volume }) : Promise.resolve();
 
 /** A session's notes file as it is now. */
 export const notesRead = (id: string) =>

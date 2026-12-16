@@ -607,6 +607,7 @@ export const en = {
     "In {n} sessions you had to ask for an install or a reopen, or did not see the change.",
   "settings.sounds": "alert sounds",
   "settings.sounds.test": "Test",
+  "settings.sounds.volume": "Volume",
   "settings.sounds.note":
     "Banners need Notifications allowed for Outerwordy in System Settings. Sounds play either way.",
   "settings.text.xl": "extra large",

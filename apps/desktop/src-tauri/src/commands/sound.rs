@@ -24,9 +24,10 @@ fn folder() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("/tmp")).join(".outerwordy").join("sounds")
 }
 
-/// Plays one alert sound and returns at once; the sound finishes on its own.
+/// Plays one alert sound at `volume` (0 to 100, clamped) and returns at once; the sound
+/// finishes on its own.
 #[tauri::command]
-pub fn play_sound(name: String) -> CmdResult<()> {
+pub fn play_sound(name: String, volume: u8) -> CmdResult<()> {
     let (_, bytes) = SOUNDS.iter().find(|(n, _)| *n == name).ok_or_else(|| format!("no sound named {name}"))?;
     let file = folder().join(format!("{name}.wav"));
     // Written again when an update changed the sound.
@@ -34,5 +35,6 @@ pub fn play_sound(name: String) -> CmdResult<()> {
         fs::create_dir_all(folder()).map_err(err)?;
         fs::write(&file, bytes).map_err(err)?;
     }
-    Command::new("afplay").arg(&file).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)
+    let gain = f32::from(volume.min(100)) / 100.0;
+    Command::new("afplay").arg("-v").arg(gain.to_string()).arg(&file).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)
 }
