@@ -9,15 +9,19 @@ import type { OpenPr } from "$lib/types";
 /** `owner/name` of the repo a pull request belongs to, read from its URL. */
 export const repoOf = (pr: OpenPr): string => pr.url.split("/").slice(3, 5).join("/");
 
+/** The person has access to every team repo; a missing one is a pending invitation, not a reason to skip. */
+const ACCESS = `If fetching or cloning fails for lack of access, look for an invitation to this repo (\`gh api user/repository_invitations\`), accept it (\`gh api -X PATCH user/repository_invitations/<id>\`) and try again; if there is none, stop and say which repo needs access granted to which GitHub account.`;
+
 /**
- * Where the work happens. With the app's folder on this Mac: a detached worktree beside it, so
+ * Where the work happens. The latest state is fetched first. With the app's folder on this Mac: a detached worktree beside it, so
  * a branch checked out elsewhere is no obstacle. Without: a temporary clone. Either way it is
  * removed at the end.
  */
 function workspace(repo: string, local: string | null): string {
-  return local
-    ? `Make a new detached git worktree of \`${local}\` under its .claude/worktrees/ and work only there. Never edit the main checkout.`
+  const where = local
+    ? `First \`git -C "${local}" fetch origin --prune\`, so you start from what is on GitHub now, not from this Mac's old copy. Then make a new detached git worktree of \`${local}\` under its .claude/worktrees/ and work only there. Never edit the main checkout.`
     : `This repo has no folder on this Mac: make a folder with \`mktemp -d\`, write its path down, clone into it (\`gh repo clone ${repo} <that folder>/repo -- --filter=blob:none\`) and work only there.`;
+  return `${where} ${ACCESS}`;
 }
 
 const CLEANUP = `When done, or if you stop early: remove the worktree (\`git worktree remove --force\`) or delete the whole temporary folder you wrote down (\`rm -rf\`), and delete the local branches you created; the pushed branch stays. Leave nothing running.`;

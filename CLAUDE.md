@@ -60,7 +60,10 @@ holds text; switching happens in Claude's own agents view) and "PRs waiting for 
 first; a card per app, every open PR via `gh pr list`, both people's and drafts marked draft;
 ↻ reads again; Merge only when approved and after asking; Resolve conflicts starts a session
 and Combine & resolve (one session merges an app's PRs into one PR and closes the ones it holds; a
-`combine/` PR's "Includes #N" lines also make each PR read close any still open, `github::drop_superseded`) start bounded sessions from
+`combine/` PR's "Includes #N" lines also make each PR read close any still open, `github::drop_superseded`;
+team repo invitations are accepted on each read, and each app folder here drops the worktrees and
+local branches whose work landed, `tidy.rs`, never one with changes or a session in it,
+and both sessions fetch first) start bounded sessions from
 `prPrompts.ts` that clean up their worktree or temporary clone, one per job; the other person's
 apps show too (cards come from the PR read, team repos only); `commands/prs.rs`, `stores/prs.svelte.ts`), the real Claude terminal whose title
 follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;

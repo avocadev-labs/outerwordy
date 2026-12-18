@@ -1,11 +1,14 @@
 //! The Sessions rail's "PRs waiting for merge": open pull requests per app, and the Merge button.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
+use ow_core::agents::{self, AgentState};
 use ow_core::github::{self, OpenPr};
 use ow_core::model::{Domain, Project};
-use ow_core::repo;
+use ow_core::{repo, sessions, tidy};
 use serde::Serialize;
 use tauri::State;
 
@@ -57,6 +60,61 @@ fn repos(state: &State<AppState>) -> CmdResult<HashMap<String, (String, PrApp)>>
     Ok(found.into_iter().map(|(id, slug, app)| (id, (slug, app))).collect())
 }
 
+/// The GitHub logins of everyone on the apps: owners and collaborators. Their repo invitations
+/// are accepted on sight, since the person must be able to read and combine every team repo.
+fn team(projects: &[Project]) -> Vec<String> {
+    let mut logins: Vec<String> =
+        projects.iter().flat_map(|p| std::iter::once(p.owner.clone()).chain(p.collaborators.iter().cloned())).collect();
+    logins.sort_unstable();
+    logins.dedup();
+    logins
+}
+
+/// Each app folder on this Mac that is a git repo on GitHub, once, with its `owner/name`.
+/// Another person's folder path from the shared data does not exist here and is left out.
+fn local_repos(projects: &[Project]) -> Vec<(PathBuf, String)> {
+    let mut found: Vec<(PathBuf, String)> = projects
+        .iter()
+        .filter_map(|p| {
+            let info = repo::inspect(p.local_path.as_deref()?)?;
+            Some((repo::expand_home(&info.path), slug_of(p, Some(&info))?))
+        })
+        .collect();
+    found.sort();
+    found.dedup_by(|a, b| a.0 == b.0);
+    found
+}
+
+/// Set while a tidy pass runs, so a refresh during one does not start a second on the same repos.
+static TIDYING: AtomicBool = AtomicBool::new(false);
+
+/// Removes the landed worktrees and branches of every app folder here (`tidy`), on its own
+/// thread so a slow fetch never holds up the PR list. Every app folder and every folder a
+/// session works in is held. Skipped while the previous pass still runs.
+fn tidy_in_background(folders: Vec<(PathBuf, String)>) {
+    if TIDYING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    thread::spawn(move || {
+        let held: Vec<PathBuf> = folders.iter().map(|(dir, _)| dir.clone()).chain(busy_folders()).collect();
+        thread::scope(|scope| {
+            for (dir, slug) in &folders {
+                let held = &held;
+                scope.spawn(move || tidy::tidy(dir, &github::merged_heads(slug), held));
+            }
+        });
+        TIDYING.store(false, Ordering::SeqCst);
+    });
+}
+
+/// The folders Claude sessions and background agents work in right now; `tidy` never touches
+/// a worktree holding one.
+fn busy_folders() -> Vec<PathBuf> {
+    let sessions = sessions::running_claudes().into_iter().filter_map(|c| c.cwd);
+    let agents = agents::list().into_iter().filter(|a| a.state != AgentState::Ended).map(|a| a.cwd);
+    sessions.chain(agents).map(PathBuf::from).collect()
+}
+
 /// A repo whose pull requests could not be read, and why, so the rail can say so.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,10 +138,15 @@ pub struct OpenPrs {
 /// repo, all at once, so twenty repos take about as long as one. Apps with none are left out;
 /// a repo `gh` could not read is reported instead of dropped. Pull requests an open Combine &
 /// resolve pull request holds are closed here rather than listed, which also tidies combines
-/// made before their session closed them itself.
+/// made before their session closed them itself. Invitations from
+/// the team are accepted first, so a repo just shared is read in the same pass.
 #[tauri::command(async)]
 pub fn prs_open(state: State<AppState>) -> CmdResult<OpenPrs> {
+    let (projects, _) = store(&state).load_all().map_err(err)?;
+    let projects: Vec<Project> = projects.into_iter().filter(|p| !p.archived).collect();
+    github::accept_invitations(&team(&projects));
     let repos = repos(&state)?;
+    tidy_in_background(local_repos(&projects));
     Ok(thread::scope(|scope| {
         let asks: Vec<_> = repos
             .iter()

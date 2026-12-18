@@ -195,6 +195,53 @@ pub fn open_prs(slug: &str) -> Result<Vec<OpenPr>, String> {
     open_prs_from(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| "gh gave an answer that could not be read".into())
 }
 
+/// The branches and last commits of `owner/name`'s latest merged pull requests, which tell a
+/// squash-merged branch apart from work in progress (`tidy`). Empty when `gh` cannot say.
+pub fn merged_heads(slug: &str) -> Vec<crate::tidy::MergedHead> {
+    let Ok(out) = Command::new("gh")
+        .args(["pr", "list", "-R", slug, "--state", "merged", "--limit", "100", "--json", "headRefName,headRefOid"])
+        .args(["--jq", ".[] | \"\\(.headRefName) \\(.headRefOid)\""])
+        .output()
+    else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(branch, oid)| crate::tidy::MergedHead { branch: branch.to_owned(), oid: oid.to_owned() })
+        .collect()
+}
+
+/// The ids of the invitations in a `user/repository_invitations` listing (one "id inviter repo"
+/// line each) that someone in `team` sent for a repo someone in `team` owns. Both must match, so
+/// a stray name among the apps' people cannot let a stranger's invitation in.
+fn invitations_from(listing: &str, team: &[String]) -> Vec<String> {
+    let known = |login: &str| team.iter().any(|member| member.eq_ignore_ascii_case(login));
+    listing
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let (id, inviter, repo) = (parts.next()?, parts.next()?, parts.next()?);
+            (known(inviter) && known(repo.split('/').next()?)).then(|| id.to_owned())
+        })
+        .collect()
+}
+
+/// Accepts the repository invitations waiting for the signed-in person that someone in `team`
+/// (GitHub logins and orgs) sent for a team repo, so every one can be read and combined here.
+pub fn accept_invitations(team: &[String]) {
+    let Ok(out) = Command::new("gh")
+        .args(["api", "user/repository_invitations", "--jq", ".[] | \"\\(.id) \\(.inviter.login) \\(.repository.full_name)\""])
+        .output()
+    else {
+        return;
+    };
+    for id in invitations_from(&String::from_utf8_lossy(&out.stdout), team) {
+        // One that fails stays pending and is tried again on the next read.
+        let _ = Command::new("gh").args(["api", "-X", "PATCH", &format!("user/repository_invitations/{id}")]).output();
+    }
+}
+
 /// Each open pull request that an open combined one holds, paired with that combined one: work
 /// it already carries, so the held card is only noise. A pull request another open one builds
 /// on (its branch is that one's base) is left alone, since deleting its branch would close both.
@@ -332,6 +379,15 @@ mod tests {
 
     fn pairs(prs: &[OpenPr]) -> Vec<(u32, u32)> {
         superseded(prs).into_iter().map(|(held, by)| (held.number, by.number)).collect()
+    }
+
+    #[test]
+    fn only_invitations_from_the_team_are_taken() {
+        let listing = "11 dorefraim-dev avocadev-labs/syntrx2-firmware\n12 stranger x/y\nbroken\n\
+                       13 Dorefraim-Dev dorefraim-dev/rmp-studio\n14 dorefraim-dev stranger/repo\n15 stranger dorefraim-dev/x";
+        let team = ["dorefraim-dev".to_owned(), "avocadev-labs".to_owned()];
+        assert_eq!(invitations_from(listing, &team), ["11", "13"]);
+        assert!(invitations_from("", &team).is_empty());
     }
 
     #[test]
