@@ -48,7 +48,7 @@ pub fn play_sound(name: String, voice: String, volume: u8) -> CmdResult<()> {
     let (voice, bytes) = sound(&name, &voice).ok_or_else(|| format!("no sound named {name}"))?;
     let dir = folder().join(voice);
     let file = dir.join(format!("{name}.wav"));
-    // Written again when an update changed the sound.
+    // Written again when an update changed the sound; a changed sound almost always changes length.
     if fs::metadata(&file).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
         fs::create_dir_all(&dir).map_err(err)?;
         fs::write(&file, bytes).map_err(err)?;

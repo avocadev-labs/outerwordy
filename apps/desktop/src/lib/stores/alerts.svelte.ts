@@ -85,7 +85,14 @@ function readMuted(): boolean {
 function loadSounds(): Record<SoundName, boolean> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    return { ...SOUND_DEFAULTS, ...(saved as Partial<Record<SoundName, boolean>>) };
+    const sounds = { ...SOUND_DEFAULTS };
+    if (saved && typeof saved === "object") {
+      for (const name of ALERT_SOUNDS) {
+        const on: unknown = (saved as Record<string, unknown>)[name];
+        if (typeof on === "boolean") sounds[name] = on;
+      }
+    }
+    return sounds;
   } catch {
     return { ...SOUND_DEFAULTS };
   }
