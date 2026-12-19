@@ -2,7 +2,7 @@ import { t } from "$lib/i18n/index.svelte";
 import * as api from "$lib/terminal/api";
 import { CONTEXT_WARN } from "$lib/terminal/constants";
 import { activityOf, advice, needSound } from "$lib/terminal/describe";
-import type { SoundName, Term } from "$lib/terminal/types";
+import { SOUND_VOICES, type SoundName, type SoundVoice, type Term } from "$lib/terminal/types";
 import { coach } from "./coach.svelte";
 import { field } from "./field.svelte";
 import { terms } from "./terms.svelte";
@@ -23,14 +23,46 @@ export const ALERT_SOUNDS: SoundName[] = ["permission", "question", "ready", "lo
 const SOUND_DEFAULTS: Record<SoundName, boolean> = {
   permission: true,
   question: true,
-  hands: true,
   ready: true,
-  stuck: true,
   long: false,
-  alina: true,
 };
 const STORAGE_KEY = "ow.sounds";
 const VOLUME_KEY = "ow.soundVolume";
+const VOICES_KEY = "ow.soundVoices";
+const MUTED_KEY = "ow.soundMuted";
+/** Every alert starts in the FM bell, the only voice before the picker existed. */
+const VOICE_DEFAULTS: Record<SoundName, SoundVoice> = {
+  permission: "fm",
+  question: "fm",
+  ready: "fm",
+  long: "fm",
+};
+
+/** The saved voice per alert; anything missing or no longer offered falls back to the default. */
+function loadVoices(): Record<SoundName, SoundVoice> {
+  const voices = { ...VOICE_DEFAULTS };
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(VOICES_KEY) ?? "{}");
+    if (saved && typeof saved === "object") {
+      for (const name of ALERT_SOUNDS) {
+        const voice: unknown = (saved as Record<string, unknown>)[name];
+        if (SOUND_VOICES.some((v) => v === voice)) voices[name] = voice as SoundVoice;
+      }
+    }
+  } catch {
+    // Unreadable storage: the defaults.
+  }
+  return voices;
+}
+
+/** Saves one setting; without storage the choice lasts until the window closes. */
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Nothing to do: the choice stays in memory.
+  }
+}
 
 /** The saved alert volume, 0 to 100; full volume when nothing valid is saved. */
 function loadVolume(): number {
@@ -39,6 +71,14 @@ function loadVolume(): number {
     return Number.isFinite(saved) ? Math.min(100, Math.max(0, Math.round(saved))) : 100;
   } catch {
     return 100;
+  }
+}
+
+function readMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTED_KEY) === "true";
+  } catch {
+    return false;
   }
 }
 
@@ -57,6 +97,10 @@ class AlertStore {
   sounds = $state<Record<SoundName, boolean>>(loadSounds());
   /** How loud every alert sound plays, 0 to 100. Per Mac. */
   volume = $state<number>(loadVolume());
+  /** The voice each alert plays in. Per Mac. */
+  voices = $state<Record<SoundName, SoundVoice>>(loadVoices());
+  /** Silences every alert sound; the bell and banners carry on. Per Mac. */
+  muted = $state<boolean>(readMuted());
 
   /** Starts listening to session changes. Safe to call again. */
   start(): void {
@@ -89,29 +133,33 @@ class AlertStore {
 
   toggle(name: SoundName): void {
     this.sounds = { ...this.sounds, [name]: !this.sounds[name] };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.sounds));
-    } catch {
-      // Without storage the choice lasts until the window closes.
-    }
+    remember(STORAGE_KEY, JSON.stringify(this.sounds));
   }
 
   setVolume(value: number): void {
     this.volume = Math.min(100, Math.max(0, Math.round(value)));
-    try {
-      localStorage.setItem(VOLUME_KEY, String(this.volume));
-    } catch {
-      // Without storage the choice lasts until the window closes.
-    }
+    remember(VOLUME_KEY, String(this.volume));
   }
 
-  /** Plays a sound whatever its switch says: the Test button. */
+  /** Picks the voice one alert plays in, or every alert's when `name` is left out. */
+  setVoice(voice: SoundVoice, name?: SoundName): void {
+    const names = name ? [name] : ALERT_SOUNDS;
+    this.voices = { ...this.voices, ...Object.fromEntries(names.map((n) => [n, voice])) };
+    remember(VOICES_KEY, JSON.stringify(this.voices));
+  }
+
+  toggleMute(): void {
+    this.muted = !this.muted;
+    remember(MUTED_KEY, String(this.muted));
+  }
+
+  /** Plays a sound whatever its switch or mute says: the Test button. */
   test(name: SoundName): void {
-    void api.playSound(name, this.volume);
+    void api.playSound(name, this.voices[name], this.volume);
   }
 
   private ring(name: SoundName): void {
-    if (this.sounds[name]) void api.playSound(name, this.volume);
+    if (this.sounds[name] && !this.muted) void api.playSound(name, this.voices[name], this.volume);
   }
 
   /**

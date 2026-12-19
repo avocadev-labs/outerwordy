@@ -114,7 +114,10 @@ export interface StartOptions {
 }
 
 /** The alert sounds, by the name the shell plays them with. */
-export type SoundName = "permission" | "question" | "hands" | "ready" | "stuck" | "long" | "alina";
+export type SoundName = "permission" | "question" | "ready" | "long";
+/** The voices every alert sound is rendered in (`src-tauri/sounds/<voice>/`). */
+export const SOUND_VOICES = ["fm", "pluck", "chip", "marimba", "glass", "soft"] as const;
+export type SoundVoice = (typeof SOUND_VOICES)[number];
 /** What a session is doing, as its creature acts it out. */
 export type Mood = "needs" | "running" | "ready" | "resting";
 /** What the memory buttons recommend for a session, if anything. */

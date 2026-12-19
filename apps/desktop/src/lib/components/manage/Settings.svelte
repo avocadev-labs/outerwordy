@@ -2,6 +2,7 @@
   import { field } from "$lib/stores/field.svelte";
   import { t, type Key } from "$lib/i18n/index.svelte";
   import { ALERT_SOUNDS, alerts } from "$lib/stores/alerts.svelte";
+  import { SOUND_VOICES, type SoundVoice } from "$lib/terminal/types";
   import { DOMAINS, type Config, type Terminal, type Theme } from "$lib/types";
   import Sigil from "../shared/Sigil.svelte";
   import Avatar from "../shared/Avatar.svelte";
@@ -61,27 +62,70 @@
     <div class="set">
       <span class="pixel">{t("settings.sounds")}</span>
       <div class="sounds">
-        <label class="volume"
-          >{t("settings.sounds.volume")}
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={alerts.volume}
-            oninput={(e) => alerts.setVolume(Number(e.currentTarget.value))}
-          />
-          <span class="mono">{alerts.volume}%</span></label
-        >
+        <div class="volume">
+          <button
+            class="mute"
+            class:on={alerts.muted}
+            aria-pressed={alerts.muted}
+            aria-label={t("settings.sounds.mute")}
+            title={t("settings.sounds.mute")}
+            onclick={() => alerts.toggleMute()}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4z" />
+              <path d={alerts.muted ? "M22 9l-6 6M16 9l6 6" : "M15.5 8.5a5 5 0 010 7"} />
+            </svg>
+          </button>
+          <label
+            >{t("settings.sounds.volume")}
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={alerts.volume}
+              oninput={(e) => alerts.setVolume(Number(e.currentTarget.value))}
+            /></label
+          >
+          <span class="mono">{alerts.volume}%</span>
+        </div>
         {#each ALERT_SOUNDS as name (name)}
-          <span class="seg">
+          {@const label = t(`alert.${name}` as Key)}
+          <div class="alert" class:off={!alerts.sounds[name]}>
             <button
-              class:on={alerts.sounds[name]}
+              class="switch"
               aria-pressed={alerts.sounds[name]}
-              onclick={() => alerts.toggle(name)}>{t(`alert.${name}` as Key)}</button
+              aria-label={t("settings.sounds.on", { name: label })}
+              onclick={() => alerts.toggle(name)}><span></span></button
             >
+            <span class="name">{label}</span>
+            <select
+              aria-label={t("settings.sounds.voice", { name: label })}
+              value={alerts.voices[name]}
+              onchange={(e) => alerts.setVoice(e.currentTarget.value as SoundVoice, name)}
+            >
+              {#each SOUND_VOICES as voice (voice)}
+                <option value={voice}>{t(`voice.${voice}` as Key)}</option>
+              {/each}
+            </select>
             <button onclick={() => alerts.test(name)}>▶ {t("settings.sounds.test")}</button>
-          </span>
+          </div>
         {/each}
+        <label class="all"
+          >{t("settings.sounds.all")}
+          <select
+            value=""
+            onchange={(e) => {
+              const voice = e.currentTarget.value as SoundVoice | "";
+              if (voice) alerts.setVoice(voice);
+              e.currentTarget.value = "";
+            }}
+          >
+            <option value="">{t("settings.sounds.choose")}</option>
+            {#each SOUND_VOICES as voice (voice)}
+              <option value={voice}>{t(`voice.${voice}` as Key)}</option>
+            {/each}
+          </select></label
+        >
         <span class="mono">{t("settings.sounds.note")}</span>
       </div>
     </div>
@@ -210,19 +254,75 @@
     justify-items: center;
   }
   .sounds {
+    display: grid;
+    gap: 8px;
+  }
+  .volume,
+  .volume label,
+  .alert,
+  .all {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .volume {
-    display: flex;
-    flex-basis: 100%;
     gap: 10px;
     align-items: center;
+  }
+  .volume label {
+    flex: 1;
   }
   .volume input {
     flex: 1;
     max-width: 260px;
+  }
+  .mute svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+  }
+  .mute.on {
+    background: var(--coral);
+    color: var(--on-accent);
+  }
+  .alert {
+    background: var(--panel2);
+    border-radius: 10px;
+    padding: 6px 10px;
+    color: var(--fg);
+  }
+  .alert.off {
+    opacity: 0.55;
+  }
+  .alert .name {
+    flex: 1 1 140px;
+  }
+  .switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    padding: 0;
+    border-radius: 11px;
+    background: var(--bg);
+  }
+  .switch span {
+    position: absolute;
+    top: 3px;
+    inset-inline-start: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--fg3);
+    transition: inset-inline-start 0.15s;
+  }
+  .switch[aria-pressed="true"] {
+    background: var(--cyan);
+  }
+  .switch[aria-pressed="true"] span {
+    inset-inline-start: 21px;
+    background: var(--on-accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .switch span {
+      transition: none;
+    }
   }
 </style>
