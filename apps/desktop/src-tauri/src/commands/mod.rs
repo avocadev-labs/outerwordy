@@ -454,6 +454,13 @@ fn claude_update_apply() -> CmdResult<Option<String>> {
     brew::upgrade().map_err(err)
 }
 
+/// Restarts the quiet Claude agents still running an older Claude, so an upgrade shows in them.
+/// Returns their names.
+#[tauri::command(async)]
+fn claude_agents_restart_outdated() -> Vec<String> {
+    ow_core::agents::restart_outdated()
+}
+
 /// Hands the install of the latest release to Avocado Sync, which quits this app, swaps the
 /// bundle and reopens it. Returns only when that failed (or nothing needed quitting).
 #[tauri::command(async)]
@@ -464,5 +471,5 @@ fn update_apply() -> CmdResult<()> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh, prs::prs_open, prs::pr_merge]
+    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, claude_agents_restart_outdated, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh, prs::prs_open, prs::pr_merge]
 }

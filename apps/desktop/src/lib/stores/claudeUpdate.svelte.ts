@@ -40,6 +40,20 @@ class ClaudeUpdateStore {
     }
     // Whatever happened, show what brew says now rather than what was assumed.
     await this.check(false);
+    await this.restartOutdatedAgents();
+  }
+
+  /**
+   * Restarts resting agents that still run an older Claude (Claude keeps each conversation), so
+   * an upgrade made here or elsewhere shows in them. Working ones are left alone. Quiet on failure.
+   */
+  async restartOutdatedAgents(): Promise<void> {
+    try {
+      const restarted = await api.restartOutdatedAgents();
+      if (restarted.length) field.say(i18n.t("claudeUpdate.restarted", { n: restarted.length }));
+    } catch {
+      // Nothing restarted; the sessions keep running as they were.
+    }
   }
 }
 

@@ -159,6 +159,7 @@ export const en = {
   "claudeUpdate.done": "Claude Code {v} installed. New sessions and Fresh start use it.",
   "claudeUpdate.current": "Claude Code was already up to date.",
   "claudeUpdate.failed": "Claude update failed: {e}",
+  "claudeUpdate.restarted": "{n} resting Claude session(s) restarted on the new Claude version.",
   "jump.placeholder": "jump to a project",
   "jump.recent": "recent",
   "jump.hint": "↩ opens · ⌥↩ looks inside",

@@ -77,6 +77,9 @@ export const checkClaudeUpdate = (refresh: boolean) =>
 /** The version now installed, or null when Claude was already current. */
 export const applyClaudeUpdate = () =>
   native ? invoke<string | null>("claude_update_apply") : mock.applyClaudeUpdate();
+/** Restarts quiet Claude agents that run an older Claude; returns their names. */
+export const restartOutdatedAgents = () =>
+  native ? invoke<string[]>("claude_agents_restart_outdated") : mock.restartOutdatedAgents();
 
 /** Every edit the window makes goes through the same envelope as a ChatGPT paste. */
 export function envelope(id: string, patch: Patch, op: Op = "upsert"): string {

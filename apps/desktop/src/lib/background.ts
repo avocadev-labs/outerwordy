@@ -18,6 +18,8 @@ import { usage } from "$lib/stores/usage.svelte";
 import { AGENTS_REFRESH_MS, USAGE_REFRESH_MS } from "$lib/terminal/constants";
 import { selfTest } from "$lib/terminal/selftest";
 
+const AGENTS_RESTARTED_KEY = "ow.agentsRestartedAtLaunch";
+
 /**
  * Loads the field and keeps it fresh while the window lives: on a timer, when the window gains
  * focus, and after each background sync. Returns the function that stops all of it.
@@ -39,6 +41,11 @@ export function startBackground(): () => void {
   };
   checkUpdate(0);
   void claudeUpdate.check(true);
+  // Once per app start: a window reload keeps sessionStorage, quitting the app clears it.
+  if (!sessionStorage.getItem(AGENTS_RESTARTED_KEY)) {
+    sessionStorage.setItem(AGENTS_RESTARTED_KEY, "1");
+    void claudeUpdate.restartOutdatedAgents();
+  }
   alerts.start();
   void terms.watch();
   void terms.loadAgents();

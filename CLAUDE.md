@@ -119,6 +119,9 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   and their pane only runs `claude attach`, so a row keeps its identity: after ← inside Claude took
   the pane elsewhere, clicking the row attaches it back (`term_reattach`). A folder Claude has not
   trusted starts the old way. Plan for the rest: `docs/DECISIONS.md` 2026-12-05.
+  At app start (once, not on a window reload) and after the in-app Claude upgrade, idle background
+  agents whose process still runs an older Claude binary than the one on `PATH` are restarted with
+  `claude respawn` (`agents::restart_outdated`; conversation kept). Working or blocked ones are not.
 - **No session panel on the right** (Dor, 2026-12-11): the Sessions screen is the rail and the
   terminal. The notes' "Next for you" line is read in the Notes tab.
 - **Only reading buttons under the terminal.** The terminal is the real Claude Code; anything the

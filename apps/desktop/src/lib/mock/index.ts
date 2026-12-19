@@ -316,5 +316,6 @@ export const checkUpdate = async (): Promise<Update | null> =>
     : null;
 export const applyUpdate = async (): Promise<void> => {};
 export const applyClaudeUpdate = async (): Promise<string | null> => "2.1.326";
+export const restartOutdatedAgents = async (): Promise<string[]> => [];
 export const checkClaudeUpdate = async (): Promise<ClaudeUpdate | null> =>
   location.hash.includes("claude-update=1") ? { current: "2.1.300", latest: "2.1.326" } : null;

@@ -2,7 +2,7 @@
 //! background or in another terminal. Read through `claude agents --json`, the interface Claude
 //! documents for scripts; the files under `~/.claude/jobs` are not stable.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,12 @@ pub struct Agent {
     /// `idle` or `busy` while its process is alive; missing once it has exited.
     #[serde(default, skip_serializing)]
     pub status: Option<String>,
+    /// What a blocked agent waits for (`input needed`, `dialog open`, ...).
+    #[serde(default, skip_serializing)]
+    pub waiting_for: Option<String>,
+    /// The agent's process, while it is alive.
+    #[serde(default, skip_serializing)]
+    pub pid: Option<u32>,
     /// When Claude started it, in milliseconds since 1970; orders the rail like Claude's list.
     #[serde(default)]
     pub started_at: Option<i64>,
@@ -60,6 +66,19 @@ pub struct Agent {
 
 fn resting() -> AgentState {
     AgentState::Resting
+}
+
+impl Agent {
+    /// Whether restarting this agent loses nothing: a background agent Claude reports as idle.
+    /// A working or blocked one (a question, a permission or any other dialog may be open) is
+    /// left alone; what `waitingFor` values mean is not documented, so none counts as safe.
+    pub fn can_restart(&self) -> bool {
+        self.kind == AgentKind::Background
+            && self.id.is_some()
+            && self.pid.is_some()
+            && !matches!(self.state, AgentState::Working | AgentState::Blocked | AgentState::Ended)
+            && self.status.as_deref() == Some("idle")
+    }
 }
 
 /// Reads Claude's list. An entry this build cannot read is skipped, so a new field or kind in a
@@ -111,6 +130,41 @@ pub fn list() -> Vec<Agent> {
         agent.term = agent.id.as_deref().and_then(term_of);
     }
     found
+}
+
+/// The Claude binary new sessions get: `claude` on the `PATH`, with its links followed (a
+/// Homebrew upgrade only moves the link to a new version folder).
+fn installed_claude() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|dir| dir.join("claude")).find(|c| c.is_file())?.canonicalize().ok()
+}
+
+/// The program a process runs, as `lsof` names it. A process that started from a binary since
+/// moved or deleted still reports the old path, which is what tells it apart.
+fn program_of(pid: u32) -> Option<PathBuf> {
+    let out = Command::new("lsof").args(["-a", "-p", &pid.to_string(), "-d", "txt", "-Fn"]).stderr(Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text.lines().find_map(|line| line.strip_prefix('n'))?;
+    Some(PathBuf::from(first))
+}
+
+/// Restarts every agent that can be restarted safely and still runs an older Claude than the one
+/// installed, so an upgrade shows in sessions that were already open. Returns their names.
+/// Claude keeps each conversation (`claude respawn`).
+pub fn restart_outdated() -> Vec<String> {
+    let Some(installed) = installed_claude() else { return Vec::new() };
+    let outdated = list().into_iter().filter(|a| a.can_restart()).filter(|a| {
+        a.pid.and_then(program_of).is_some_and(|program| program != installed)
+    });
+    let mut restarted = Vec::new();
+    for agent in outdated {
+        let id = agent.id.unwrap_or_default();
+        let ok = Command::new("claude").args(["respawn", &id]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        if ok.is_ok_and(|s| s.success()) {
+            restarted.push(agent.name.unwrap_or(id));
+        }
+    }
+    restarted
 }
 
 /// How many `claude rm` run at once when many agents are deleted together.
@@ -171,6 +225,20 @@ mod tests {
         assert_eq!((agents[1].id.as_deref(), agents[1].kind, agents[1].state), (None, AgentKind::Interactive, AgentState::Resting));
         assert_eq!((agents[0].started_at, agents[1].started_at), (Some(1), None));
         assert!(parse("not json").is_empty());
+    }
+
+    #[test]
+    fn only_a_quiet_background_agent_may_restart() {
+        let json = r#"[
+            {"pid":1,"id":"a","cwd":"/u","kind":"background","state":"done","status":"idle"},
+            {"pid":2,"id":"b","cwd":"/u","kind":"background","state":"blocked","status":"waiting","waitingFor":"input needed"},
+            {"pid":3,"id":"c","cwd":"/u","kind":"background","state":"blocked","status":"waiting","waitingFor":"dialog open"},
+            {"pid":4,"id":"d","cwd":"/u","kind":"background","state":"working","status":"busy"},
+            {"pid":5,"cwd":"/u","kind":"interactive","state":"done","status":"idle"},
+            {"id":"f","cwd":"/u","kind":"background","state":"done"}
+        ]"#;
+        let restartable: Vec<bool> = parse(json).iter().map(Agent::can_restart).collect();
+        assert_eq!(restartable, [true, false, false, false, false, false]);
     }
 
     #[test]
