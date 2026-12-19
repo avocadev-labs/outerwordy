@@ -1,13 +1,20 @@
-"""Render Outerwordy's notification sounds to WAV: one synth voice per pack, one short phrase per alert."""
+"""Render Outerwordy's alert sounds to WAV: one folder per voice, one short phrase per alert.
+
+Run `python3 synth.py .` from this folder after changing it. The output is deterministic, so
+unchanged sounds come out byte for byte the same. Settings lets each alert pick its voice; the
+phrase stays the alert's own, so an alert is recognisable in any voice.
+"""
 import math, struct, sys, wave, os
 SR = 44100
-PHRASE = {  # semitones from A3, step between notes (s), note length (s), level
-    "hands-needed": ([-12, -12, 12], .1, .1, .9),
-    "ready-to-try": ([0, 4, 7, 12, 16], .055, .13, .9),
-    "stuck-or-stopped": ([3, -1, -9], .12, .2, .9),
-    "getting-long": ([19], 0, .08, .3),
-    "from-alina": ([4, 11], .14, .26, .5),
+# semitones from A3, step between notes (s), note length (s), level
+PHRASE = {
+    "ready": ([0, 4, 7, 12, 16], .055, .13, .9),
+    "question": ([7, 14], .12, .16, .8),
+    "long": ([19], 0, .08, .3),
 }
+# Permission plays the "ready" phrase backwards: the same bell swelling in instead of ringing
+# out, so it is recognisably related yet impossible to mistake for "done".
+REVERSED = {"permission": "ready"}
 def env(i, n, vel):
     t = i / SR
     a = min(1.0, t / .004)
@@ -21,13 +28,9 @@ def lowpass(sig, cut, q):
     return out
 def saw(ph): return 2 * (ph % 1) - 1
 def tri(ph): return 4 * abs((ph % 1) - .5) - 1
-def acid(f, dur, vel):
-    n = int(dur * SR); raw = [saw(f * i / SR) for i in range(n)]
-    k = math.log(1.4 / 9) / n
-    y = lowpass(raw, lambda i: f * 9 * math.exp(k * i), 9)
-    return [y[i] * env(i, n, vel * .8) for i in range(n)]
+def sin(f, i): return math.sin(2 * math.pi * f * i / SR)
 def fm(f, dur, vel):
-    n = int(dur * 2.2 * SR); m = int(dur * 1.6 * SR); out = []; ph = 0.0
+    n = int(dur * 2.2 * SR); m = int(dur * 1.6 * SR); out = []
     for i in range(n):
         idx = 5 * math.exp(-i * 3.9 / m)
         out.append(math.sin(2 * math.pi * f * 2 * i / SR + idx * math.sin(2 * math.pi * f * 3.5 * i / SR)) * env(i, n, vel * .8))
@@ -44,9 +47,17 @@ def pluck(f, dur, vel):
     k = math.log(1 / 6) / (dur * 1.5 * SR)
     y = lowpass(raw, lambda i: f * 6 * math.exp(k * min(i, dur * 1.5 * SR)), 3)
     return [y[i] * env(i, n, vel * .7) for i in range(n)]
-# A session that needs the person plays the "ready" phrase backwards: the same bell, swelling in
-# instead of ringing out, so it is recognisably related yet impossible to mistake for "done".
-REVERSED = {"permission-needed": "ready-to-try", "question-for-you": "ready-to-try"}
+def marimba(f, dur, vel):
+    n = int(dur * 2 * SR)
+    return [(sin(f * 2, i) + .35 * sin(f * 8, i) * math.exp(-i / SR * 40)) * env(i, n, vel * .75) for i in range(n)]
+def glass(f, dur, vel):
+    n = int(dur * 4 * SR)
+    return [(sin(f * 4, i) + .5 * sin(f * 4 * 2.76, i) * math.exp(-i / SR * 6) + .2 * sin(f * 4 * 5.4, i) * math.exp(-i / SR * 12)) * env(i, n, vel * .5) for i in range(n)]
+def soft(f, dur, vel):
+    n = int(dur * 2.6 * SR)
+    return [sin(f * 2, i) * min(1.0, i / SR / .02) * math.exp(-(i / SR) * 3.5 / (n / SR)) * vel * .7 for i in range(n)]
+VOICE = {"fm": fm, "pluck": pluck, "chip": chip, "marimba": marimba, "glass": glass, "soft": soft}
+TAIL = {"glass": .4}  # seconds of extra room for a voice that rings longer
 def reverse(data):
     data = data[::-1]
     start = next(i for i, x in enumerate(data) if abs(x) > .002)
@@ -54,10 +65,9 @@ def reverse(data):
     fade = int(.01 * SR)
     for i in range(fade): data[len(data) - 1 - i] *= i / fade
     return data
-VOICE = {"acid": acid, "fm-bell": fm, "chip": chip, "analog-pluck": pluck}
 def render(voice, name):
     notes, step, dur, vel = PHRASE[name]
-    total = int((step * len(notes) + dur * 2.3 + .55) * SR); buf = [0.0] * total
+    total = int((step * len(notes) + dur * 2.3 + .55 + TAIL.get(voice, 0)) * SR); buf = [0.0] * total
     for j, st in enumerate(notes):
         note = VOICE[voice](220 * 2 ** (st / 12), dur, vel); o = int(j * step * SR)
         for i, v in enumerate(note):
