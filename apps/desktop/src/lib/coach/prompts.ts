@@ -107,7 +107,7 @@ ${part.prompt}`;
 export const optimizeAllPrompt = (parts: Part[]): string =>
   `The Outerwordy Coach found ${parts.length} things worth doing. Do all of them from this one session.
 
-You coordinate and do not do the work yourself. Give each part below to its own fresh subagent, one at a time, in the order given, and start the next as soon as one finishes. Hand the subagent its part exactly as written, with its folder. Give every part whose "Where" is the shared config to one subagent together, so they land in one branch and one pull request.
+You coordinate and do not do the work yourself. Give each part below to its own fresh subagent, one at a time, in the order given, and start the next as soon as one finishes. Hand the subagent its part exactly as written, with its folder. Give every part whose "Where" is the shared config to one subagent together, so they land in one branch and one pull request, opened once after the last of them.
 
 Do not stop to ask me about each part; decide routine questions yourself. When a part cannot be done, note why and go on. Finish with one short line per part: done or not, and the branch or pull request.
 

@@ -320,13 +320,20 @@ class CoachStore {
     if (!habits.length && lone && rest.length === 1)
       return { findings: rest, prompt: promptFor(lone, terms.list) };
     const parts: Part[] = rest.map((f) => ({
-      title: f.task?.title ?? f.id,
+      title: f.task?.title ?? (f.kind === "claudeMd" ? `CLAUDE.md for ${f.project}` : f.id),
       folder: f.project ? (field.find(f.project)?.project.localPath ?? f.project) : null,
       prompt: promptFor(f, terms.list),
     }));
     if (habits.length)
       parts.unshift({ title: "Standing rules", folder: null, prompt: habitsPrompt(habits) });
-    const apps = [...new Set(rest.flatMap((f) => (f.project ? [f.project] : [])))];
+    // Only apps with a folder: one without would stop the whole session from starting.
+    const apps = [
+      ...new Set(
+        rest.flatMap((f) =>
+          f.project && field.find(f.project)?.project.localPath ? [f.project] : [],
+        ),
+      ),
+    ];
     const findings = [
       ...habits,
       ...rest.filter((f) => !f.project),
