@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   analysisPrompt,
-  claudeMdAllPrompt,
   habitsPrompt,
+  optimizeAllPrompt,
   promptFor,
   type Ledger,
+  type Part,
 } from "$lib/coach/prompts";
 import { readReport } from "$lib/coach/tasks";
 import type { Finding } from "$lib/coach/types";
@@ -107,7 +108,7 @@ function save(key: string, value: unknown): void {
   }
 }
 
-/** The sessions "Optimize all" starts: which findings each carries out, and with what text. */
+/** A session the Coach starts: which findings it carries out, and with what text. */
 interface Job {
   findings: Finding[];
   prompt: string;
@@ -283,20 +284,18 @@ class CoachStore {
   }
 
   /**
-   * "Optimize all": every open suggestion at once. The habits share one session and one
-   * shared-config pull request; the missing CLAUDE.md files share one supervising session that
-   * hands each app to a subagent; a supervisor suggestion and each analysis task get a session
-   * of their own. Returns how many sessions could not start.
+   * "Optimize all": every open suggestion from one session that hands each to a subagent, so
+   * one session opens instead of one per suggestion. Only a supervisor suggestion keeps a
+   * session of its own: it watches the other sessions rather than doing work. Returns how
+   * many sessions could not start.
    */
   async createAll(): Promise<number> {
     const open = this.open;
-    const habits = open.filter((f) => !f.project && f.kind !== "task");
-    const docs = open.filter((f) => f.kind === "claudeMd" && f.project);
     const jobs: Job[] = open
-      .filter((f) => f.kind === "task" || (f.project && f.kind !== "claudeMd"))
+      .filter((f) => f.kind === "supervisor")
       .map((f) => ({ findings: [f], prompt: promptFor(f, terms.list) }));
-    if (docs.length) jobs.unshift(this.claudeMdJob(docs));
-    if (habits.length) jobs.unshift({ findings: habits, prompt: habitsPrompt(habits) });
+    const work = this.workJob(open.filter((f) => f.kind !== "supervisor"));
+    if (work) jobs.unshift(work);
     const started: string[] = [];
     for (const job of jobs) {
       const termId = await this.start(job.findings, job.prompt, job.also);
@@ -308,15 +307,32 @@ class CoachStore {
   }
 
   /**
-   * One session for every missing CLAUDE.md: it runs in the first app and may write in the
-   * others, so no app folder asks for permission. A single app keeps its own plain session.
+   * The one session for every suggestion that does work. A lone suggestion, or habits alone,
+   * keep their own plain prompt; anything more becomes a coordinating session that runs in the
+   * shared config when some part belongs there, and may write in every app a part names.
    */
-  private claudeMdJob(docs: Finding[]): Job {
-    const [lead] = docs;
-    if (docs.length === 1 && lead) return { findings: docs, prompt: promptFor(lead, terms.list) };
-    const ids = docs.map((f) => f.project ?? "");
-    const folders = ids.map((id) => field.find(id)?.project.localPath ?? id);
-    return { findings: docs, prompt: claudeMdAllPrompt(folders), also: ids.slice(1) };
+  private workJob(work: Finding[]): Job | null {
+    const habits = work.filter((f) => !f.project && f.kind !== "task");
+    const rest = work.filter((f) => !habits.includes(f));
+    const [lone] = rest;
+    if (!rest.length)
+      return habits.length ? { findings: habits, prompt: habitsPrompt(habits) } : null;
+    if (!habits.length && lone && rest.length === 1)
+      return { findings: rest, prompt: promptFor(lone, terms.list) };
+    const parts: Part[] = rest.map((f) => ({
+      title: f.task?.title ?? f.id,
+      folder: f.project ? (field.find(f.project)?.project.localPath ?? f.project) : null,
+      prompt: promptFor(f, terms.list),
+    }));
+    if (habits.length)
+      parts.unshift({ title: "Standing rules", folder: null, prompt: habitsPrompt(habits) });
+    const apps = [...new Set(rest.flatMap((f) => (f.project ? [f.project] : [])))];
+    const findings = [
+      ...habits,
+      ...rest.filter((f) => !f.project),
+      ...rest.filter((f) => f.project),
+    ];
+    return { findings, prompt: optimizeAllPrompt(parts), also: apps };
   }
 
   /** Starts one session for findings that share a host, and tracks them as in progress. */
@@ -328,7 +344,10 @@ class CoachStore {
     const [lead] = findings;
     const host = lead && this.hostOf(lead.project);
     if (!host) return null;
-    const term = await terms.start(host, "claude", { prompt, also });
+    const term = await terms.start(host, "claude", {
+      prompt,
+      also: also?.filter((id) => id !== host),
+    });
     if (!term) return null;
     const at = Date.now();
     this.started = {
