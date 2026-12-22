@@ -155,6 +155,12 @@ export function lastAnswer(): Promise<string | null> {
   return Promise.resolve("used_for is now optional. Tests pass; the migration has not run yet.");
 }
 
+export function conversation(): Promise<string | null> {
+  return Promise.resolve(
+    "You:\nmake used_for optional\n\nClaude:\nused_for is now optional. Tests pass; the migration has not run yet.",
+  );
+}
+
 export async function digest(kind: DigestKind): Promise<string> {
   await new Promise((resolve) => setTimeout(resolve, 700));
   return kind === "summarize"

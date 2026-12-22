@@ -1,7 +1,8 @@
 //! Summarize and Explain: Claude's latest message in a session, retold short in the person's
 //! language. Long end-of-task reports get skipped; five lines get read. The message comes from the
 //! session's transcript and one small headless Claude run rewrites it. That run uses no tools,
-//! leaves no session behind and never touches the working session itself.
+//! leaves no session behind and never touches the working session itself. The same transcript
+//! reading gives ⌘A the whole conversation and ⌘⇧A the latest answer, word for word.
 
 use std::path::Path;
 
@@ -86,7 +87,7 @@ pub fn last_exchange(tail: &str) -> Option<Exchange> {
     latest
 }
 
-/// Claude's latest answer, as ⌘A copies it: the last stretch of text it wrote with no tool call
+/// Claude's latest answer, as ⌘⇧A copies it: the last stretch of text it wrote with no tool call
 /// or prompt in between, taken from the newest finished turn (`stop_reason` `end_turn`), so a
 /// progress note written while Claude is still working, or before a tool call, is left out. A
 /// transcript that records no finished turn falls back to the newest stretch.
@@ -128,6 +129,73 @@ pub fn last_answer(tail: &str) -> Option<String> {
     }
     close(&mut stretch, &mut ends_turn);
     finished.or(newest)
+}
+
+/// The text between `<tag>` and `</tag>` in `s`, trimmed.
+fn tagged<'a>(s: &'a str, tag: &str) -> Option<&'a str> {
+    let start = s.find(&format!("<{tag}>"))? + tag.len() + 2;
+    let end = start + s[start..].find(&format!("</{tag}>"))?;
+    Some(s[start..end].trim())
+}
+
+/// A prompt as the copied conversation shows it: a slash command the person typed becomes
+/// `/name args` again. None for what Claude Code wrote itself: command output, background task
+/// notices and the interrupt marker.
+fn shown_prompt(prompt: &str) -> Option<String> {
+    let p = prompt.trim();
+    if ["<local-command-", "<task-notification>", "[Request interrupted"].iter().any(|tag| p.starts_with(tag)) {
+        return None;
+    }
+    match tagged(p, "command-name") {
+        Some(name) => Some([name, tagged(p, "command-args").unwrap_or_default()].join(" ").trim().to_owned()),
+        None => Some(p.to_owned()),
+    }
+}
+
+/// The whole conversation, as ⌘A copies it: every prompt the person typed and, after each, what
+/// Claude answered, without its progress notes. A stretch of Claude's text counts as an answer
+/// unless a tool call came right after it; tool output, subagents and compaction summaries are
+/// left out. None when nobody has written anything yet.
+pub fn conversation(transcript: &str) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    let mut stretch: Vec<String> = Vec::new();
+    let keep = |stretch: &mut Vec<String>, parts: &mut Vec<String>| {
+        let text = stretch.join("\n\n");
+        if !text.trim().is_empty() {
+            parts.push(format!("Claude:\n{}", text.trim()));
+        }
+        stretch.clear();
+    };
+    for entry in transcript.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
+        if entry["isSidechain"] == true || entry["isCompactSummary"] == true {
+            continue;
+        }
+        match entry["type"].as_str() {
+            Some("user") => {
+                if let Some(prompt) = prompt_of(&entry) {
+                    // An interrupted turn's last words stay its own, not the next answer's.
+                    keep(&mut stretch, &mut parts);
+                    parts.extend(shown_prompt(&prompt).map(|p| format!("You:\n{p}")));
+                }
+            }
+            Some("assistant") => {
+                for block in entry["message"]["content"].as_array().map(Vec::as_slice).unwrap_or_default() {
+                    match block["type"].as_str() {
+                        Some("text") => stretch.extend(block["text"].as_str().map(str::to_owned)),
+                        Some("tool_use") => stretch.clear(),
+                        _ => {}
+                    }
+                }
+                // A note whose tool call lands in the next entry is still a progress note.
+                if entry["message"]["stop_reason"] == "tool_use" {
+                    stretch.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+    keep(&mut stretch, &mut parts);
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 /// The whole prompt for one digest run.
@@ -272,5 +340,48 @@ mod tests {
         assert!(summary.contains("in Hebrew") && summary.contains("The person asked:\nwhy?") && summary.contains("Claude wrote:\nBecause of X."));
         let explain = build_prompt(DigestKind::Explain, &Exchange { asked: None, said: "S".into() }, "en");
         assert!(explain.contains("in English") && explain.contains("plain words") && !explain.contains("The person asked"));
+    }
+
+    #[test]
+    fn the_conversation_keeps_prompts_and_answers_but_not_progress_notes() {
+        let transcript = [
+            line(json!({"type":"user","message":{"content":"fix the swing knob"}})),
+            assistant("Looking at it."),
+            line(json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}})),
+            line(json!({"type":"assistant","message":{"stop_reason":"tool_use","content":[{"type":"text","text":"Running the tests."}]}})),
+            line(json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}})),
+            line(json!({"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"subagent chatter"}]}})),
+            ends_turn("Fixed. Tests pass."),
+            line(json!({"type":"user","message":{"content":"<local-command-stdout>cleared</local-command-stdout>"}})),
+            line(json!({"type":"user","message":{"content":"<task-notification>agent done</task-notification>"}})),
+            line(json!({"type":"user","isCompactSummary":true,"message":{"content":"summary of before"}})),
+            line(json!({"type":"user","isMeta":true,"message":{"content":"a notice"}})),
+            line(json!({"type":"user","message":{"content":[{"type":"text","text":"thanks, ship it"}]}})),
+        ]
+        .concat();
+        assert_eq!(
+            conversation(&transcript).as_deref(),
+            Some("You:\nfix the swing knob\n\nClaude:\nFixed. Tests pass.\n\nYou:\nthanks, ship it")
+        );
+        assert_eq!(conversation(&assistant("Only a note before a tool.")), None, "nothing worth copying yet");
+    }
+
+    #[test]
+    fn a_note_and_its_tool_call_in_separate_entries_is_still_a_note() {
+        let transcript = [
+            line(json!({"type":"user","message":{"content":"<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the knob</command-args>"}})),
+            says("Let me look."),
+            line(json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read"}]}})),
+            line(json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}})),
+            says("The knob is fine."),
+            line(json!({"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}})),
+            line(json!({"type":"user","message":{"content":"and the fader?"}})),
+            says("Also fine."),
+        ]
+        .concat();
+        assert_eq!(
+            conversation(&transcript).as_deref(),
+            Some("You:\n/review the knob\n\nClaude:\nThe knob is fine.\n\nYou:\nand the fader?\n\nClaude:\nAlso fine.")
+        );
     }
 }

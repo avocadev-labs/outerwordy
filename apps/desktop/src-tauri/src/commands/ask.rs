@@ -1,6 +1,6 @@
 //! Headless Claude runs for the window. Tell Claude: one question or idea in, one answer or
 //! proposed change out. Digest: a session's latest message, retold short. Last answer: that
-//! message word for word, for the clipboard.
+//! message word for word, for the clipboard. Conversation: every prompt and answer, for ⌘A.
 
 use std::path::PathBuf;
 
@@ -48,11 +48,20 @@ pub fn digest(state: State<AppState>, id: String, session: Option<String>, kind:
     digest::run(&transcript, kind, &config(&state).lang).map_err(err)
 }
 
-/// The latest answer of the conversation terminal `id` shows, word for word, for ⌘A to copy.
+/// The latest answer of the conversation terminal `id` shows, word for word, for ⌘⇧A to copy.
 /// None only when Claude has written nothing in it at all.
 #[tauri::command(async)]
 pub fn last_answer(id: String, session: Option<String>) -> Option<String> {
     digest::from_transcript(&transcript_for(&id, session)?, digest::last_answer)
+}
+
+/// The whole conversation terminal `id` shows, prompts and answers without progress notes, for
+/// ⌘A to copy. Reads the whole transcript, not its tail. None when nothing has been said yet.
+#[tauri::command(async)]
+pub fn conversation(id: String, session: Option<String>) -> Option<String> {
+    // Lossy, as the tail reader is: one broken byte must not hide the whole conversation.
+    let bytes = std::fs::read(transcript_for(&id, session)?).ok()?;
+    digest::conversation(&String::from_utf8_lossy(&bytes))
 }
 
 /// Runs Claude once in the project's folder. Nothing is written: a proposal comes back as an

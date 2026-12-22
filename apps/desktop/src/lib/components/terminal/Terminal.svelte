@@ -38,14 +38,18 @@
   let { id, onexit, onerror, onscreen }: Props = $props();
   let host: HTMLDivElement;
 
-  /** ⌘A: Claude's latest answer onto the clipboard, from the transcript rather than the screen. */
-  async function copyAnswer() {
+  /**
+   * ⌘A: the whole conversation onto the clipboard; ⌘⇧A: Claude's latest answer. Both come from
+   * the transcript rather than the screen.
+   */
+  async function copyAnswer(whole: boolean) {
     try {
       const term = terms.byId(id);
-      const answer = await api.lastAnswer(id, term ? terms.shownSession(term) : null);
-      if (!answer) return field.say(t("term.answer.none"));
-      await api.clipboardWrite(answer);
-      field.say(t("term.answer.copied", { n: answer.length }));
+      const session = term ? terms.shownSession(term) : null;
+      const text = await (whole ? api.conversation : api.lastAnswer)(id, session);
+      if (!text) return field.say(t("term.answer.none"));
+      await api.clipboardWrite(text);
+      field.say(t(whole ? "term.conversation.copied" : "term.answer.copied", { n: text.length }));
     } catch (e) {
       field.say(String(e));
     }
@@ -69,7 +73,7 @@
     const stopPaste = pasteImages(host, term);
     const stopLinks = cmdClickLinks(host, term);
     const stopDrop = dropFiles(term);
-    const stopAnswer = answerKey(host, () => void copyAnswer());
+    const stopAnswer = answerKey(host, (whole) => void copyAnswer(whole));
     fit.fit();
 
     let settle: ReturnType<typeof setTimeout> | undefined;

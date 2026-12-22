@@ -123,6 +123,13 @@ export const clipboardWrite = (text: string) =>
 export const lastAnswer = (id: string, session: string | null) =>
   native ? invoke<string | null>("last_answer", { id, session }) : mock.lastAnswer();
 
+/**
+ * The whole conversation in terminal `id`: each prompt and Claude's answer, without progress
+ * notes; null only when nothing has been said. `session` is as for `lastAnswer`.
+ */
+export const conversation = (id: string, session: string | null) =>
+  native ? invoke<string | null>("conversation", { id, session }) : mock.conversation();
+
 /** Reads the clipboard for ⌘V: text, or an image saved where Claude can read it. Native only. */
 export const clipboardRead = () => invoke<Clip>("clipboard_read");
 
