@@ -5,11 +5,17 @@ import { terms } from "$lib/stores/terms.svelte";
 import type { Agent } from "$lib/terminal/types";
 import { agent, AGENTS_LIST, app, conversation, reported, term } from "./build";
 
-const claude = vi.hoisted(() => ({ agents: [] as unknown[], failing: false }));
+const claude = vi.hoisted(() => ({
+  agents: [] as unknown[],
+  failing: false,
+  slow: [] as Promise<void>[],
+}));
 vi.mock("$lib/terminal/api", () => ({
   agentsList: async () => {
     if (claude.failing) throw new Error("no list this time");
-    return claude.agents;
+    const { agents } = claude;
+    await claude.slow.shift();
+    return agents;
   },
   termReattach: async () => undefined,
   notify: async () => undefined,
@@ -97,12 +103,13 @@ test("a conversation Claude never lists is the pane's own once the list was read
   expect(screen()).toEqual({ app: "app", title: "Unlisted", notes: "one" });
 });
 
-test("two agents with one name show neither's notes", () => {
-  terms.agents = [ONE, TWO, agent("c3", "Twin"), agent("d4", "Twin")];
-  shows(conversation("First job"));
+test("two agents with one name show neither's notes nor the last conversation's app", () => {
+  terms.agents = [ONE, { ...TWO, project: "other" }, agent("c3", "Twin"), agent("d4", "Twin")];
+  shows(conversation("Second job"));
   shows(AGENTS_LIST);
   shows(conversation("Twin"));
-  expect(screen()).toMatchObject({ title: "Twin", notes: null });
+  expect(screen()).toEqual({ app: "app", title: "Twin", notes: null });
+  expect(terms.shownSession(pane())).toBeNull();
 });
 
 test("notes stay put whichever of a pane's conversations reported last", async () => {
@@ -123,7 +130,73 @@ test("a failed read of Claude's list leaves the pane as it was", async () => {
   expect(screen()).toEqual({ app: "other", title: "Second job", notes: "two" });
 });
 
+test("a list asked for before the name appeared settles nothing and never comes back late", async () => {
+  let finish = () => {};
+  claude.slow = [new Promise((resolve) => (finish = resolve))];
+  const old = terms.loadAgents();
+  shows(AGENTS_LIST);
+  agentsBecome(ONE, TWO, agent("c3", "Brand new", { term: "two", project: "other" }));
+  shows(conversation("Brand new"));
+  const settled = { app: "other", title: "Brand new", notes: "two" };
+  await vi.waitFor(() => expect(screen()).toEqual(settled));
+  finish();
+  await old;
+  expect(screen()).toEqual(settled);
+});
+
+test("a list asked for before the name appeared does not make it the pane's own", async () => {
+  let finish = () => {};
+  claude.slow = [new Promise((resolve) => (finish = resolve)), new Promise(() => {})];
+  const old = terms.loadAgents();
+  shows(AGENTS_LIST);
+  shows(conversation("Brand new"));
+  finish();
+  await old;
+  expect(screen()).toMatchObject({ title: "Brand new", notes: null });
+});
+
+test("back on its own unlisted conversation without the list seen, a pane lets go of the other", async () => {
+  terms.list = [term("one", { state: reported("one", "one") }), pane("two")];
+  await agentsAre({ ...TWO, project: "other" });
+  shows(conversation("Second job"));
+  shows(conversation("Mine again"));
+  await terms.loadAgents();
+  await terms.loadAgents();
+  expect(screen()).toEqual({ app: "app", title: "Mine again", notes: "one" });
+});
+
+// A session that runs in its pane, with an agent started from the pane's agents view
+
+test.each([
+  ["listed by Claude", [agent("x", "app-53", { id: null, sessionId: "one", kind: "interactive" })]],
+  ["not listed", []],
+])("a side agent never takes over a plain session %s", async (_, listed) => {
+  const side = agent("c3", "Side job", { term: "one", startedAt: 2 });
+  terms.list = [term("one", { title: "Main job", state: reported("one", "one") }), pane("two")];
+  await agentsAre(...listed, side);
+  shows(conversation("Main job"));
+  for (const session of ["one", "c3-session"]) {
+    terms.list = [{ ...pane(), state: reported("one", session) }, pane("two")];
+    expect(screen()).toEqual({ app: "app", title: "Main job", notes: "one" });
+    expect(terms.rowGoal(pane())).toBe("Main job");
+    expect(terms.shownSession(pane())).toBe("one");
+    expect(terms.hasRow(side)).toBe(false);
+  }
+});
+
+test("a side agent in a worktree outside the app keeps its pane's app", async () => {
+  await agentsAre(ONE, agent("c3", "Side job", { term: "one", project: null, cwd: "/wt/x" }));
+  shows(conversation("Side job"));
+  expect(screen()).toEqual({ app: "app", title: "Side job", notes: "one" });
+});
+
 // Renaming
+
+test("an agent gone from Claude's list is not a rename", async () => {
+  shows(conversation("First job"));
+  await agentsAre(TWO);
+  expect(terms.shownGoal(pane())).toBe("First job");
+});
 
 test("a renamed session has its new name in the title and the rail, on screen or not", async () => {
   await agentsAre({ ...ONE, name: "New name" }, TWO);

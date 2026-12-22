@@ -26,6 +26,8 @@ interface Conversation {
   /** Its app's id; empty when it belongs to none. */
   app: string;
   title: string | null;
+  /** Which entry of the lists gave the title: an agent's key, or the session itself. */
+  namedBy: string | null;
 }
 
 const sameSeen = (a: Seen | undefined, b: Seen) =>
@@ -61,6 +63,11 @@ class TermStore {
   private seen = $state<Record<string, Seen>>({});
   /** Panes whose last screen read found a conversation without a name; nothing shows it. */
   private nameless = new Set<string>();
+  /** How many reads of Claude's list were started, and the newest one taken. */
+  private asked = 0;
+  private taken = 0;
+  /** `asked` when each pane's current name appeared: only a later read can know that name. */
+  private namedAt = new Map<string, number>();
   /** Bumped when a pane is pointed back at its own agent, so its terminal reconnects. */
   reattached = $state<Record<string, number>>({});
   /** Sessions whose finished turn the person has not looked at yet. */
@@ -103,18 +110,23 @@ class TermStore {
 
   /** Reads Claude's agents list again. A failed read keeps the last one. */
   async loadAgents(): Promise<void> {
+    const read = ++this.asked;
     let agents: Agent[];
     try {
       agents = await api.agentsList();
     } catch {
-      // Claude's list could not be read this time; the next read tries again.
-      return;
+      // Claude's list could not be read this time; the next read tries again. With no list at
+      // all to wait for, the panes are matched to the empty one.
+      if (this.taken > 0) return;
+      agents = this.agents;
     }
+    if (read < this.taken) return;
+    this.taken = read;
     this.followingRenames(() => (this.agents = agents));
     // A screen that stays still is not read again, so what it showed is matched to the new list.
     for (const [id, seen] of Object.entries(this.seen)) {
       const term = this.byId(id);
-      if (term && !seen.list) this.see(term, { ...seen, ...this.match(term, seen.name, true) });
+      if (term && !seen.list) this.see(term, { ...seen, ...this.match(term, seen.name, read) });
     }
   }
 
@@ -128,8 +140,9 @@ class TermStore {
     for (const term of this.list) {
       const seen = this.seen[term.id];
       const was = before.get(term.id);
+      // Only the same entry under another name is a rename; an agent that left the list is not.
       const now = this.conversation(term);
-      if (!seen?.name || !was?.title || !now.title || was.sessionId !== now.sessionId) continue;
+      if (!seen?.name || !was?.title || !now.title || was.namedBy !== now.namedBy) continue;
       if (sameName(was.title, seen.name) && !sameName(now.title, seen.name))
         this.see(term, { ...seen, name: now.title });
     }
@@ -160,13 +173,31 @@ class TermStore {
     if (term.kind !== "claude") return null;
     const mine = this.agents.filter((a) => a.term === term.id && a.state !== "ended");
     const started = (a: Agent) => a.startedAt ?? Number.MAX_SAFE_INTEGER;
-    return (
-      mine.find((a) => a.id === term.agent) ??
-      mine.reduce<Agent | null>(
-        (oldest, a) => (!oldest || started(a) < started(oldest) ? a : oldest),
-        null,
-      )
+    const own = mine.find((a) => a.id === term.agent);
+    if (own) return own;
+    // Its first conversation is still here, so it moved nowhere: these were started beside it.
+    if (this.inPlace(term)) return null;
+    return mine.reduce<Agent | null>(
+      (oldest, a) => (!oldest || started(a) < started(oldest) ? a : oldest),
+      null,
     );
+  }
+
+  /** Whether a session still runs its first conversation in its pane: listed, or on screen. */
+  private inPlace(term: Term): boolean {
+    if (term.kind !== "claude" || term.agent) return false;
+    if (this.agents.some((a) => a.sessionId === term.id && a.state !== "ended")) return true;
+    const onScreen = this.seen[term.id]?.name;
+    if (!onScreen || !term.title || !sameName(term.title, onScreen)) return false;
+    return !this.agents.some((a) => a.name !== null && sameName(a.name, onScreen));
+  }
+
+  /**
+   * A pane's own conversation. Hooks name whichever conversation of the pane reported last, so
+   * they only count once the first one is no longer there.
+   */
+  private ownSession(term: Term): string {
+    return this.inPlace(term) ? term.id : (term.state?.sessionId ?? term.id);
   }
 
   /**
@@ -261,26 +292,50 @@ class TermStore {
    */
   private conversation(term: Term): Conversation {
     const key = this.shownAgent(term);
-    const reported = term.state?.sessionId ?? term.id;
-    const agent = this.agentBy(key ?? reported);
-    const sessionId = agent?.sessionId ?? (term.kind === "agent" && key ? key : reported);
-    const own = { sessionId, app: term.project, title: this.ownName(term) };
-    if (key !== null ? key === this.ownAgent(term) : sessionId === term.id) return own;
+    const session = this.ownSession(term);
+    const agent = this.agentBy(key ?? session);
+    const sessionId = agent?.sessionId ?? (term.kind === "agent" && key ? key : session);
+    const ownAgent = this.ownAgent(term);
+    const namedBy =
+      ownAgent && this.agentBy(ownAgent)?.name ? ownAgent : term.title ? term.id : null;
+    const own = { sessionId, app: term.project, title: this.ownName(term), namedBy };
+    if (key !== null ? key === ownAgent : sessionId === term.id) return own;
     if (agent) {
-      // Outside every app it has none, unless it works where this session does.
-      const app = agent.project ?? (agent.cwd === term.cwd ? term.project : "");
-      return { sessionId, app, title: agent.name };
+      return {
+        sessionId,
+        app: this.appOf(agent, term),
+        title: agent.name,
+        namedBy: agentKey(agent),
+      };
     }
     for (const app of field.projects) {
       const session = app.sessions.find((s) => s.id === sessionId);
-      if (session) return { sessionId, app: app.project.id, title: session.title ?? own.title };
+      if (session)
+        return {
+          sessionId,
+          app: app.project.id,
+          title: session.title ?? own.title,
+          namedBy: null,
+        };
     }
     return own;
   }
 
-  /** The conversation a terminal shows now: its own, or one switched to inside Claude. */
-  shownSession(term: Term): string {
-    return this.conversation(term).sessionId;
+  /**
+   * An agent's app. One working outside every app has none, unless a session here started it or
+   * works in the same folder.
+   */
+  private appOf(agent: Agent, term: Term): string {
+    const home = this.byId(agent.term) ?? (agent.cwd === term.cwd ? term : null);
+    return agent.project ?? home?.project ?? "";
+  }
+
+  /**
+   * The conversation a terminal shows now: its own, or one switched to inside Claude. `null`
+   * while it is not known which.
+   */
+  shownSession(term: Term): string | null {
+    return this.seen[term.id]?.unsure ? null : this.conversation(term).sessionId;
   }
 
   /**
@@ -305,7 +360,8 @@ class TermStore {
       this.see(term, { list: true, name: null, agent: before?.agent ?? null, unsure: false });
       return;
     }
-    const next: Seen = { list: false, name: view.name, ...this.match(term, view.name, false) };
+    if (before?.name !== view.name) this.namedAt.set(term.id, this.asked);
+    const next: Seen = { list: false, name: view.name, ...this.match(term, view.name, null) };
     this.see(term, next);
     // An agent started a moment ago: ask Claude now rather than at the next turn of the timer.
     if (next.unsure && before?.name !== next.name) void this.loadAgents();
@@ -313,9 +369,13 @@ class TermStore {
 
   /**
    * Which agent a pane shows, by the name on its screen: `null` for its own conversation.
-   * @param fresh whether Claude's list was read after that name appeared
+   * @param read the read of Claude's list being taken in, `null` for a new frame of the screen
    */
-  private match(term: Term, name: string | null, fresh: boolean): Pick<Seen, "agent" | "unsure"> {
+  private match(
+    term: Term,
+    name: string | null,
+    read: number | null,
+  ): Pick<Seen, "agent" | "unsure"> {
     const before = this.seen[term.id];
     const kept = before?.agent ?? null;
     const own = { agent: term.kind === "claude" ? null : kept, unsure: false };
@@ -324,15 +384,18 @@ class TermStore {
     if (name === null) return own;
     const found = shownAgent(name, this.agents, kept ?? this.shownAgent(term));
     if (found && found !== "none") return { agent: this.keyInPane(term, found), unsure: false };
-    // Going anywhere else passes Claude's list, so without it a new name is a rename.
-    const moved = !before || before.list || before.unsure;
+    // Reads begun since the name appeared; an earlier one cannot know it.
+    const since = read === null ? 0 : read - (this.namedAt.get(term.id) ?? 0);
+    // Going anywhere else passes Claude's list, so without it a new name is a rename. When a
+    // second read still has the old name, the pass was too quick to be seen.
+    const moved = !before || before.list || before.unsure || since > 1;
     if (!moved && (kept === null || this.agentBy(kept))) return { agent: kept, unsure: false };
     // Several agents by that name: nothing says which.
     if (!found) return { agent: kept, unsure: true };
     // A name no agent has is the pane's own conversation, which Claude does not always list, but
     // only once the list is newer than the name: an agent just started is not in the old one.
-    const known = this.ownName(term);
-    if (fresh || (known !== null && sameName(known, name))) return own;
+    const known = [this.ownName(term), term.title].some((n) => n && sameName(n, name));
+    if (since > 0 || known) return own;
     return { agent: kept, unsure: true };
   }
 
@@ -343,7 +406,7 @@ class TermStore {
     if (ownAgent !== null) return key === ownAgent ? null : key;
     // A pane with no agent of its own: its hooks name its own conversation. With an agent, they
     // name whichever conversation reported last, which says nothing about which one is its own.
-    const ownSession = term.kind === "claude" ? (term.state?.sessionId ?? term.id) : null;
+    const ownSession = term.kind === "claude" ? this.ownSession(term) : null;
     return agent.sessionId !== null && agent.sessionId === ownSession ? null : key;
   }
 
@@ -355,6 +418,7 @@ class TermStore {
     const state = term.state;
     if (!state) return 0;
     const shown = this.shownSession(term);
+    if (shown === null) return 0;
     return (
       state.contextBySession?.[shown] ??
       (state.sessionId === shown || !state.sessionId ? (state.contextTokens ?? 0) : 0)
@@ -373,7 +437,13 @@ class TermStore {
 
   /** The app of the conversation a terminal shows now; empty when it belongs to none. */
   shownApp(term: Term): string {
-    return this.conversation(term).app;
+    const seen = this.seen[term.id];
+    if (!seen?.unsure || !seen.name) return this.conversation(term).app;
+    // Not known which agent it is; the app is, when every agent by that name works in one.
+    const name = seen.name;
+    const fitting = this.agents.filter((a) => a.name !== null && sameName(a.name, name));
+    const apps = new Set(fitting.map((a) => this.appOf(a, term)));
+    return apps.size === 1 ? ([...apps][0] ?? "") : "";
   }
 
   /** What the conversation a terminal shows now is for. */
@@ -389,7 +459,7 @@ class TermStore {
     if (term.kind !== "claude") return false;
     const agent = this.ownAgent(term);
     return (
-      (term.state?.sessionId ?? term.id) === sessionId ||
+      this.ownSession(term) === sessionId ||
       (agent !== null && this.agentBy(agent)?.sessionId === sessionId)
     );
   }
@@ -422,7 +492,7 @@ class TermStore {
     // pane's conversations reported last says nothing about it.
     const home = this.byId((key && this.agentBy(key)?.term) || null);
     if (home) return home.id;
-    const shown = this.shownSession(term);
+    const shown = this.conversation(term).sessionId;
     return this.list.find((t) => this.owns(t, shown))?.id ?? null;
   }
 
