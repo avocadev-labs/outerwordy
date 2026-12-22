@@ -85,23 +85,33 @@ const CLAUDE_MD_PROMPT = `This project has no CLAUDE.md, so every Claude session
 
 ${CLAUDE_MD_TASK} Finish with two short plain sentences: what you wrote and where it is.`;
 
-/** How many CLAUDE.md writers run at once, so a long list does not swamp the plan's limits. */
-const CLAUDE_MD_AT_ONCE = 4;
+/** One piece of an "Optimize all" session: its own instruction, and where it runs. */
+export interface Part {
+  title: string;
+  /** The app's local folder, or `null` for work in the shared config. */
+  folder: string | null;
+  prompt: string;
+}
+
+const partBlock = (part: Part, n: number): string =>
+  `### Part ${n}: ${part.title}
+Where: ${part.folder ?? "shared config"}
+
+${part.prompt}`;
 
 /**
- * One supervising session for many apps without a CLAUDE.md: it hands each app to a subagent,
- * so the owner watches one session instead of answering one per app. `folders` are the apps'
- * local folders, which the session was given access to when it started.
+ * "Optimize all": one coordinating session for every open suggestion, so the owner watches one
+ * session instead of one per suggestion. Each part runs in a fresh subagent, one at a time;
+ * the shared-config parts go to one subagent together so they land in one pull request.
  */
-export const claudeMdAllPrompt = (folders: string[]): string =>
-  `These ${folders.length} projects have no CLAUDE.md, so every Claude session starts cold in them:
-${folders.map((folder) => `- ${folder}`).join("\n")}
+export const optimizeAllPrompt = (parts: Part[]): string =>
+  `The Outerwordy Coach found ${parts.length} things worth doing. Do all of them from this one session.
 
-You supervise the work and do not write the files yourself. Give each project to its own subagent, at most ${CLAUDE_MD_AT_ONCE} at a time, and start the next one as soon as one finishes. Tell each subagent its folder and this task:
+You coordinate and do not do the work yourself. Give each part below to its own fresh subagent, one at a time, in the order given, and start the next as soon as one finishes. Hand the subagent its part exactly as written, with its folder. Give every part whose "Where" is the shared config to one subagent together, so they land in one branch and one pull request, opened once after the last of them.
 
-${CLAUDE_MD_TASK}
+Do not stop to ask me about each part; decide routine questions yourself. When a part cannot be done, note why and go on. Finish with one short line per part: done or not, and the branch or pull request.
 
-Do not stop to ask me about each project; decide routine questions yourself. When a project cannot be done (no code, a broken repo), note why and go on. Finish with one short line per project: done or not, and the branch.`;
+${parts.map((part, i) => partBlock(part, i + 1)).join("\n\n")}`;
 
 /**
  * The session for one task the analysis named. `shared` when it belongs in the shared config,

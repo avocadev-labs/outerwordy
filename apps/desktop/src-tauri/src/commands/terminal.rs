@@ -113,7 +113,8 @@ pub fn term_list() -> Vec<TermView> {
 #[allow(clippy::too_many_arguments)]
 pub fn term_start(state: State<AppState>, project: String, kind: TermKind, prompt: Option<String>, move_id: Option<String>, resume: Option<String>, notes_from: Option<String>, also: Option<Vec<String>>) -> CmdResult<TermView> {
     let cwd = session_folder(&state, &project)?;
-    let mut dirs = also.unwrap_or_default().iter().map(|app| session_folder(&state, app)).collect::<CmdResult<Vec<_>>>()?;
+    // An extra app whose folder is not on this Mac is left out, not a reason to refuse the session.
+    let mut dirs: Vec<PathBuf> = also.unwrap_or_default().iter().filter_map(|app| session_folder(&state, app).ok()).collect();
     // A session outside every app may still work in any of them, as it could from the home folder.
     if project.is_empty() {
         dirs.extend(config(&state).roots_to_scan());
