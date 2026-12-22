@@ -131,11 +131,25 @@ pub fn last_answer(tail: &str) -> Option<String> {
     finished.or(newest)
 }
 
-/// Prompts that are the app or Claude Code talking, not the person: slash-command echoes and
-/// the interrupt marker. They would read as noise in a copied conversation.
-fn is_echo(prompt: &str) -> bool {
-    let p = prompt.trim_start();
-    ["<command-", "<local-command-", "[Request interrupted"].iter().any(|tag| p.starts_with(tag))
+/// The text between `<tag>` and `</tag>` in `s`, trimmed.
+fn tagged<'a>(s: &'a str, tag: &str) -> Option<&'a str> {
+    let start = s.find(&format!("<{tag}>"))? + tag.len() + 2;
+    let end = start + s[start..].find(&format!("</{tag}>"))?;
+    Some(s[start..end].trim())
+}
+
+/// A prompt as the copied conversation shows it: a slash command the person typed becomes
+/// `/name args` again. None for what Claude Code wrote itself: command output, background task
+/// notices and the interrupt marker.
+fn shown_prompt(prompt: &str) -> Option<String> {
+    let p = prompt.trim();
+    if ["<local-command-", "<task-notification>", "[Request interrupted"].iter().any(|tag| p.starts_with(tag)) {
+        return None;
+    }
+    match tagged(p, "command-name") {
+        Some(name) => Some([name, tagged(p, "command-args").unwrap_or_default()].join(" ").trim().to_owned()),
+        None => Some(p.to_owned()),
+    }
 }
 
 /// The whole conversation, as ⌘A copies it: every prompt the person typed and, after each, what
@@ -158,9 +172,10 @@ pub fn conversation(transcript: &str) -> Option<String> {
         }
         match entry["type"].as_str() {
             Some("user") => {
-                if let Some(prompt) = prompt_of(&entry).filter(|p| !is_echo(p)) {
+                if let Some(prompt) = prompt_of(&entry) {
+                    // An interrupted turn's last words stay its own, not the next answer's.
                     keep(&mut stretch, &mut parts);
-                    parts.push(format!("You:\n{}", prompt.trim()));
+                    parts.extend(shown_prompt(&prompt).map(|p| format!("You:\n{p}")));
                 }
             }
             Some("assistant") => {
@@ -337,7 +352,8 @@ mod tests {
             line(json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}})),
             line(json!({"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"subagent chatter"}]}})),
             ends_turn("Fixed. Tests pass."),
-            line(json!({"type":"user","message":{"content":"<command-name>/clear</command-name>"}})),
+            line(json!({"type":"user","message":{"content":"<local-command-stdout>cleared</local-command-stdout>"}})),
+            line(json!({"type":"user","message":{"content":"<task-notification>agent done</task-notification>"}})),
             line(json!({"type":"user","isCompactSummary":true,"message":{"content":"summary of before"}})),
             line(json!({"type":"user","isMeta":true,"message":{"content":"a notice"}})),
             line(json!({"type":"user","message":{"content":[{"type":"text","text":"thanks, ship it"}]}})),
@@ -348,5 +364,24 @@ mod tests {
             Some("You:\nfix the swing knob\n\nClaude:\nFixed. Tests pass.\n\nYou:\nthanks, ship it")
         );
         assert_eq!(conversation(&assistant("Only a note before a tool.")), None, "nothing worth copying yet");
+    }
+
+    #[test]
+    fn a_note_and_its_tool_call_in_separate_entries_is_still_a_note() {
+        let transcript = [
+            line(json!({"type":"user","message":{"content":"<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>the knob</command-args>"}})),
+            says("Let me look."),
+            line(json!({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read"}]}})),
+            line(json!({"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}})),
+            says("The knob is fine."),
+            line(json!({"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}})),
+            line(json!({"type":"user","message":{"content":"and the fader?"}})),
+            says("Also fine."),
+        ]
+        .concat();
+        assert_eq!(
+            conversation(&transcript).as_deref(),
+            Some("You:\n/review the knob\n\nClaude:\nThe knob is fine.\n\nYou:\nand the fader?\n\nClaude:\nAlso fine.")
+        );
     }
 }

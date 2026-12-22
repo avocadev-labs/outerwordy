@@ -59,7 +59,9 @@ pub fn last_answer(id: String, session: Option<String>) -> Option<String> {
 /// ⌘A to copy. Reads the whole transcript, not its tail. None when nothing has been said yet.
 #[tauri::command(async)]
 pub fn conversation(id: String, session: Option<String>) -> Option<String> {
-    digest::conversation(&std::fs::read_to_string(transcript_for(&id, session)?).ok()?)
+    // Lossy, as the tail reader is: one broken byte must not hide the whole conversation.
+    let bytes = std::fs::read(transcript_for(&id, session)?).ok()?;
+    digest::conversation(&String::from_utf8_lossy(&bytes))
 }
 
 /// Runs Claude once in the project's folder. Nothing is written: a proposal comes back as an
