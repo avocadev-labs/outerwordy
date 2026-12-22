@@ -339,6 +339,11 @@ class TermStore {
     return (byName.length === 1 ? byName[0] : bySession)?.id ?? null;
   }
 
+  /** Sessions still running; ended ones stay listed so they can be reopened, but are not counted. */
+  get live(): Term[] {
+    return this.list.filter((t) => t.alive);
+  }
+
   /** Claude sessions stopped on something only the person can give, minus those put aside today. */
   get needing(): Term[] {
     return this.list.filter((t) => t.state?.activity === "needs" && !notToday.has(t.id));

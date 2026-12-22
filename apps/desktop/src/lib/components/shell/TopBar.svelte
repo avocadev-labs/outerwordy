@@ -13,9 +13,9 @@
 
   const screen = $derived(nav.place.screen);
   const filtered = (login: string) => field.who !== "all" && field.who !== login;
-  /** The small number beside a screen's name: what is there to look at. */
+  /** The small number beside a screen's name: what is there to look at, ended sessions not included. */
   const count = (s: Screen) =>
-    s === "sessions" ? terms.list.length : s === "coach" ? coach.open.length : 0;
+    s === "sessions" ? terms.live.length : s === "coach" ? coach.open.length : 0;
 </script>
 
 <header class="top" data-tauri-drag-region>
