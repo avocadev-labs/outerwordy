@@ -108,10 +108,11 @@ pub fn term_list() -> Vec<TermView> {
 /// Claude conversation instead (one from Tell Claude, or from the project's session list).
 /// `notes_from` names a session whose notes the new one inherits: a fresh start. `also` names
 /// other apps whose folders the session may work in without asking; ids, not paths, so the
-/// window can only hand it folders the data repo already knows.
+/// window can only hand it folders the data repo already knows. `coach` is the Coach suggestions
+/// the session carries out; its notes then keep them and the whole prompt.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
-pub fn term_start(state: State<AppState>, project: String, kind: TermKind, prompt: Option<String>, move_id: Option<String>, resume: Option<String>, notes_from: Option<String>, also: Option<Vec<String>>) -> CmdResult<TermView> {
+pub fn term_start(state: State<AppState>, project: String, kind: TermKind, prompt: Option<String>, move_id: Option<String>, resume: Option<String>, notes_from: Option<String>, also: Option<Vec<String>>, coach: Option<Vec<notes::CoachTask>>) -> CmdResult<TermView> {
     let cwd = session_folder(&state, &project)?;
     // An extra app whose folder is not on this Mac is left out, not a reason to refuse the session.
     let mut dirs: Vec<PathBuf> = also.unwrap_or_default().iter().filter_map(|app| session_folder(&state, app).ok()).collect();
@@ -122,9 +123,10 @@ pub fn term_start(state: State<AppState>, project: String, kind: TermKind, promp
     let resuming = resume.is_some() && kind == TermKind::Claude;
     let id = resume.filter(|_| resuming).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let inherited = notes_from.as_deref().and_then(|from| notes::goal_of(&notes::read(&notes::root(), from)));
-    let goal = inherited.or_else(|| prompt.as_deref().and_then(notes::goal_line));
+    let coach = coach.unwrap_or_default();
+    let goal = inherited.or_else(|| notes::coach_goal(&coach)).or_else(|| prompt.as_deref().and_then(notes::goal_line));
     if kind == TermKind::Claude {
-        notes::ensure(&notes::root(), &id, goal.as_deref(), notes_from.as_deref()).map_err(err)?;
+        notes::start(&notes::root(), &id, goal.as_deref(), notes_from.as_deref(), &coach, prompt.as_deref().unwrap_or_default()).map_err(err)?;
     }
     let mut term = Term { id, project, kind, cwd: cwd.to_string_lossy().into_owned(), created_at: Utc::now(), move_id, goal, agent: None };
     // A conversation that is already open in a terminal is shown, not started twice.

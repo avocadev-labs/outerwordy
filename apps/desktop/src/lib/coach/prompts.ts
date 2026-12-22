@@ -76,6 +76,14 @@ ${extras}
 Use one branch and one pull request for all of it. Finish with two short plain sentences: what you added and the pull request link.`;
 }
 
+/** What a finding is called in a session's goal and in a part's heading. */
+export function titleOf({ id, kind, project, task }: Finding): string {
+  if (task) return task.title;
+  if (kind === "claudeMd") return `CLAUDE.md for ${project}`;
+  if (kind === "supervisor") return `Supervise the sessions open on ${project}`;
+  return `Standing rule: ${id}`;
+}
+
 /** How one CLAUDE.md is written, whoever writes it. */
 const CLAUDE_MD_TASK = `Read the code, the README and any docs first. Then write a CLAUDE.md of at most 60 lines: what the project is in two sentences; a commands table (build, run, test, install) with only commands you checked exist; the structure; and the conventions you can see in the code. Leave out anything you cannot verify, and do not invent commands.
 

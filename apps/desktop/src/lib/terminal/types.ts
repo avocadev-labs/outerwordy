@@ -99,6 +99,12 @@ export interface AskReply {
   previewError: string | null;
 }
 
+/** A Coach suggestion a session carries out, kept in its notes (`notes.rs`). */
+export interface CoachTask {
+  id: string;
+  title: string;
+}
+
 /** How to start a session. */
 export interface StartOptions {
   /** A Claude session's first message. */
@@ -111,6 +117,8 @@ export interface StartOptions {
   notesFrom?: string;
   /** Other apps whose folders the session may work in without asking. */
   also?: string[];
+  /** The Coach suggestions it carries out: they name its goal and are kept in its notes. */
+  coach?: CoachTask[];
 }
 
 /** The alert sounds, by the name the shell plays them with. */

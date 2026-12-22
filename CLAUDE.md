@@ -100,7 +100,8 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   content, which may be Hebrew.
 - **Session notes are a contract with Claude.** `crates/core/src/notes.rs` holds the file's shape
   and the instruction appended to every session's system prompt; Compact, Fresh start and the
-  Notes tab all rely on that shape. Change them together.
+  Notes tab all rely on that shape. Change them together. A session the Coach starts also gets a
+  "Coach task" section at the end: each task's id and title, then the whole prompt.
 - **Text size is the webview's zoom** (`setZoom` in `lib/api.ts`), never CSS `zoom`: ⌘+ / ⌘− / ⌘0
   and the Settings presets all write `textScale`. The top bar must stay one row at any zoom.
 - **Claude's agents show too.** Everything `claude agents --json --all` reports (`agents.rs`, read
