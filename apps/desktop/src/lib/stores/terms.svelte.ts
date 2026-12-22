@@ -66,6 +66,8 @@ class TermStore {
   /** How many reads of Claude's list were started, and the newest one taken. */
   private asked = 0;
   private taken = 0;
+  /** Whether Claude's list was ever read; until then there is no newer one to wait for. */
+  private everRead = false;
   /** `asked` when each pane's current name appeared: only a later read can know that name. */
   private namedAt = new Map<string, number>();
   /** Bumped when a pane is pointed back at its own agent, so its terminal reconnects. */
@@ -114,10 +116,11 @@ class TermStore {
     let agents: Agent[];
     try {
       agents = await api.agentsList();
+      this.everRead = true;
     } catch {
       // Claude's list could not be read this time; the next read tries again. With no list at
       // all to wait for, the panes are matched to the empty one.
-      if (this.taken > 0) return;
+      if (this.everRead) return;
       agents = this.agents;
     }
     if (read < this.taken) return;
@@ -186,7 +189,9 @@ class TermStore {
   /** Whether a session still runs its first conversation in its pane: listed, or on screen. */
   private inPlace(term: Term): boolean {
     if (term.kind !== "claude" || term.agent) return false;
-    if (this.agents.some((a) => a.sessionId === term.id && a.state !== "ended")) return true;
+    // An entry that names this pane is the agent it moved into, even with the session's own id.
+    const listed = (a: Agent) => a.sessionId === term.id && a.term !== term.id;
+    if (this.agents.some((a) => listed(a) && a.state !== "ended")) return true;
     const onScreen = this.seen[term.id]?.name;
     if (!onScreen || !term.title || !sameName(term.title, onScreen)) return false;
     return !this.agents.some((a) => a.name !== null && sameName(a.name, onScreen));
@@ -388,7 +393,7 @@ class TermStore {
     const since = read === null ? 0 : read - (this.namedAt.get(term.id) ?? 0);
     // Going anywhere else passes Claude's list, so without it a new name is a rename. When a
     // second read still has the old name, the pass was too quick to be seen.
-    const moved = !before || before.list || before.unsure || since > 1;
+    const moved = !before || before.list || before.unsure || (kept !== null && since > 1);
     if (!moved && (kept === null || this.agentBy(kept))) return { agent: kept, unsure: false };
     // Several agents by that name: nothing says which.
     if (!found) return { agent: kept, unsure: true };

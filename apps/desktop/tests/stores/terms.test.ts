@@ -190,7 +190,26 @@ test("a side agent in a worktree outside the app keeps its pane's app", async ()
   expect(screen()).toEqual({ app: "app", title: "Side job", notes: "one" });
 });
 
+test("a session moved into an agent that kept its id follows that agent", async () => {
+  terms.list = [term("one", { title: "Main job", state: reported("one", "one") }), pane("two")];
+  const moved = agent("a7", "Moved job", { sessionId: "one", term: "one", state: "blocked" });
+  await agentsAre(moved);
+  expect(terms.rowGoal(pane())).toBe("Moved job");
+  expect(terms.activity(pane())).toBe("needs");
+  expect(terms.hasRow(moved)).toBe(true);
+});
+
 // Renaming
+
+test("renaming a session to a name two agents share keeps its notes", async () => {
+  terms.list = [term("one", { title: "Main job", state: reported("one", "one") }), pane("two")];
+  await agentsAre(agent("c3", "Twin"), agent("d4", "Twin"));
+  shows(conversation("Main job"));
+  shows(conversation("Twin"));
+  await terms.loadAgents();
+  await terms.loadAgents();
+  expect(terms.notesOwner(pane())).toBe("one");
+});
 
 test("an agent gone from Claude's list is not a rename", async () => {
   shows(conversation("First job"));

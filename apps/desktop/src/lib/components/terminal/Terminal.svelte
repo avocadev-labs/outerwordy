@@ -46,6 +46,8 @@
     try {
       const term = terms.byId(id);
       const session = term ? terms.shownSession(term) : null;
+      // Without it the shell would copy whichever conversation reported last.
+      if (term && session === null) return field.say(t("term.session.unknown"));
       const text = await (whole ? api.conversation : api.lastAnswer)(id, session);
       if (!text) return field.say(t("term.answer.none"));
       await api.clipboardWrite(text);
