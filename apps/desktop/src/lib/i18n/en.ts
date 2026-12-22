@@ -270,6 +270,7 @@ export const en = {
   "digest.close": "Close",
   "term.answer.copied": "Copied Claude's latest answer ({n} characters)",
   "term.answer.none": "Claude has written nothing in this session yet",
+  "term.conversation.copied": "Copied the whole conversation ({n} characters)",
   "term.context": "memory",
   "term.compact": "Compact",
   "term.new.claude": "New Claude session",

@@ -69,8 +69,9 @@ apps show too (cards come from the PR read, team repos only); `commands/prs.rs`,
 follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;
 creature = the app, a grey stray for no app, its mood = the session's state), a Notes tab that follows
 the same conversation (`terms.notesOwner`), Compact and Fresh start beside the
-memory meter, and three reading buttons under the terminal. ⌘A in the terminal copies Claude's
-latest answer word for word, read from the transcript (`digest::last_answer`). The rail opens with the signed-in
+memory meter, and three reading buttons under the terminal. ⌘A in the terminal copies the whole
+conversation, prompts and answers without progress notes (`digest::conversation`); ⌘⇧A only
+Claude's latest answer (`digest::last_answer`). Both read the transcript, not the screen. The rail opens with the signed-in
 account, the plan's 5-hour and weekly limits and "what uses the most" (open sessions by memory);
 a waiting session found by search can go to "Not today" (no alerts until tomorrow or until it
 works again, `stores/notToday.svelte.ts`). With no session open, the empty screen lists Claude's

@@ -110,7 +110,7 @@ async function pasteClipboard(term: Terminal): Promise<void> {
  * ⌘C and ⌘V in the terminal. The webview's own Copy finds nothing in xterm's drawn selection and
  * its Paste does not reliably reach the terminal, so in the app both go through the Mac's
  * clipboard directly. Claude Code's copy, sent as OSC 52, reaches the clipboard too, and
- * Option-drag selects even while Claude is listening to the mouse. ⌘A is `answerKey`.
+ * Option-drag selects even while Claude is listening to the mouse. ⌘A and ⌘⇧A are `answerKey`.
  * @param term the terminal to copy from and paste into
  */
 export function clipboardKeys(term: Terminal): void {
@@ -141,21 +141,21 @@ function typingElsewhere(host: HTMLElement): boolean {
 }
 
 /**
- * ⌘A copies Claude's latest answer while this terminal is on screen, focused or not. Without it
- * ⌘A after a click on the rail fell to the webview's Select All and copied the whole window.
- * A text box keeps its own ⌘A.
+ * ⌘A copies the whole conversation and ⌘⇧A only Claude's latest answer, while this terminal is
+ * on screen, focused or not. Without it ⌘A after a click on the rail fell to the webview's
+ * Select All and copied the whole window. A text box keeps its own ⌘A.
  * @param host the element around the terminal
- * @param copyAnswer what ⌘A does
+ * @param copy what to do; `whole` is true for ⌘A, false for ⌘⇧A
  * @returns stops listening
  */
-export function answerKey(host: HTMLElement, copyAnswer: () => void): () => void {
+export function answerKey(host: HTMLElement, copy: (whole: boolean) => void): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (!e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || e.key.toLowerCase() !== "a") return;
+    if (!e.metaKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "a") return;
     if (!host.checkVisibility() || typingElsewhere(host)) return;
     e.preventDefault();
     // Two panes on screen copy once.
     e.stopImmediatePropagation();
-    copyAnswer();
+    copy(!e.shiftKey);
   };
   // Capture: it runs before xterm's own handler and before the webview selects anything.
   window.addEventListener("keydown", onKey, true);
