@@ -86,7 +86,12 @@ impl Agent {
 /// waits for the person like any resting session; only an exited one counts as ended. A busy
 /// session in someone's terminal counts as working.
 pub fn parse(json: &str) -> Vec<Agent> {
-    let entries: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    try_parse(json).unwrap_or_default()
+}
+
+/// `parse`, with `None` for output that is no list at all: a failed read, not an empty list.
+fn try_parse(json: &str) -> Option<Vec<Agent>> {
+    let entries: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
     let mut found: Vec<Agent> = entries.into_iter().filter_map(|entry| serde_json::from_value(entry).ok()).collect();
     for agent in &mut found {
         if agent.state == AgentState::Ended && agent.status.is_some() {
@@ -97,7 +102,7 @@ pub fn parse(json: &str) -> Vec<Agent> {
             agent.state = AgentState::Working;
         }
     }
-    found
+    Some(found)
 }
 
 /// The terminal named in a job's saved launch flags: a session started here carries
@@ -119,17 +124,18 @@ fn term_of(id: &str) -> Option<String> {
 /// Every agent Claude knows on this Mac, running or ended, as its agents view lists them, each
 /// linked to the terminal here it was moved out of. Empty when Claude is not installed or has none.
 pub fn list() -> Vec<Agent> {
-    let mut found = Command::new("claude")
-        .args(["agents", "--json", "--all"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|out| parse(&String::from_utf8_lossy(&out.stdout)))
-        .unwrap_or_default();
+    try_list().unwrap_or_default()
+}
+
+/// `list`, with `None` when Claude's list could not be read this time, so a caller that keeps the
+/// last one does not take a failed read for every agent being gone.
+pub fn try_list() -> Option<Vec<Agent>> {
+    let out = Command::new("claude").args(["agents", "--json", "--all"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut found = try_parse(&String::from_utf8_lossy(&out.stdout))?;
     for agent in found.iter_mut().filter(|a| a.state != AgentState::Ended) {
         agent.term = agent.id.as_deref().and_then(term_of);
     }
-    found
+    Some(found)
 }
 
 /// The Claude binary new sessions get: `claude` on the `PATH`, with its links followed (a
@@ -206,6 +212,13 @@ pub fn project_for<'a>(cwd: &str, folders: impl IntoIterator<Item = (&'a str, &'
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_read_is_not_an_empty_list() {
+        assert_eq!(try_parse(""), None);
+        assert_eq!(try_parse("error: could not reach the daemon"), None);
+        assert_eq!(try_parse("[]"), Some(Vec::new()));
+    }
 
     #[test]
     fn claude_s_list_is_read_and_unknown_entries_are_skipped() {

@@ -151,7 +151,7 @@ export function outsideRows(query: string): OutsideRows {
       // One shown in a pane that went to it with ← keeps its own row, lit while on screen.
       !terms.byId(a.id) &&
       !terms.byId(a.sessionId) &&
-      !terms.byId(a.term) &&
+      !terms.hasRow(a) &&
       !deleted(a.sessionId ?? a.id),
   );
   const byMood: Partial<Record<Mood, OutsideRow[]>> = {};

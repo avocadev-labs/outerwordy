@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "format": "prettier --write \"src/**/*.{ts,svelte,css,html}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,svelte,css,html}\"",
+    "test": "vitest run",
+    "format": "prettier --write \"{src,tests}/**/*.{ts,svelte,css,html}\"",
+    "format:check": "prettier --check \"{src,tests}/**/*.{ts,svelte,css,html}\"",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -27,7 +28,8 @@
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "typescript": "^5.9.3",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.6.0"
 }

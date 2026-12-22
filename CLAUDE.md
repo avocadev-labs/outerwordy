@@ -12,6 +12,7 @@ alerts, session notes and a Coach around them. A Mac app (Tauri 2, Rust core, Sv
 | Core tests | `cargo test -q -p ow-core` |
 | CLI | `cargo run -q -p ow -- <args>` or `target/debug/ow` (`list`, `show`, `paste`, `touch`, `wait`, `ship`, `discover`, `add`, `refresh`) |
 | Front-end types + lint | `cd apps/desktop && pnpm check` |
+| Front-end tests | `cd apps/desktop && pnpm test` |
 | Format | `cd apps/desktop && pnpm format` |
 | Run the app | `cd apps/desktop && pnpm tauri dev` |
 | Build the .app and .dmg | `cd apps/desktop && pnpm tauri build` |
@@ -68,7 +69,8 @@ and both sessions fetch first) start bounded sessions from
 apps show too (cards come from the PR read, team repos only); `commands/prs.rs`, `stores/prs.svelte.ts`), the real Claude terminal whose title
 follows the conversation on screen (`terminal/agentScreen.ts`; "Claude's agents" on the list;
 creature = the app, a grey stray for no app, its mood = the session's state), a Notes tab that follows
-the same conversation (`terms.notesOwner`), Compact and Fresh start beside the
+the same conversation (`terms.notesOwner`; title, app, notes, rail row and memory all start from
+one answer, `conversation()` in `stores/terms.svelte.ts`; never work out the shown session elsewhere), Compact and Fresh start beside the
 memory meter, and three reading buttons under the terminal. ⌘A in the terminal copies the whole
 conversation, prompts and answers without progress notes (`digest::conversation`); ⌘⇧A only
 Claude's latest answer (`digest::last_answer`). Both read the transcript, not the screen. The rail opens with the signed-in
@@ -158,7 +160,8 @@ https://claude.ai/artifact/VVGKNCFUoYfJjGe7z2Esqx.
   each finding it leaves unfixed with `ow move add . "<line>"`; `.` is the app whose folder
   holds the working folder. A session outside the app (Warp) can be told the same.
 - **No `any`.** Front-end types in `src/lib/types.ts` mirror the Rust structs by hand.
-- Tests live beside the Rust modules (`#[cfg(test)]`). Keep them.
+- Tests live beside the Rust modules (`#[cfg(test)]`) and, for the front end, in
+  `apps/desktop/tests/` (Vitest). Keep them.
 
 ## Contract for assistants
 

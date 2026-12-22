@@ -157,16 +157,17 @@ fn session_folder(state: &State<AppState>, project: &str) -> CmdResult<PathBuf> 
     Ok(cwd)
 }
 
-/// Claude's agents on this Mac, each with the project whose folder it works in.
+/// Claude's agents on this Mac, each with the project whose folder it works in. An error when
+/// Claude's list could not be read, so the window keeps the one it has.
 #[tauri::command(async)]
-pub fn agents_list(state: State<AppState>) -> Vec<Agent> {
+pub fn agents_list(state: State<AppState>) -> CmdResult<Vec<Agent>> {
     let (projects, _) = Store::open(config(&state).data_dir).load_all().unwrap_or_default();
     let folders: Vec<(String, PathBuf)> = projects.into_iter().filter_map(|p| Some((p.id, repo::expand_home(&p.local_path?)))).collect();
-    let mut found = agents::list();
+    let mut found = agents::try_list().ok_or("Claude's agents list could not be read")?;
     for agent in &mut found {
         agent.project = agents::project_for(&agent.cwd, folders.iter().map(|(id, folder)| (id.as_str(), folder.as_path())));
     }
-    found
+    Ok(found)
 }
 
 /// Opens one of Claude's background agents in a terminal here. The id must be one Claude lists
@@ -175,7 +176,7 @@ pub fn agents_list(state: State<AppState>) -> Vec<Agent> {
 /// may be a worktree its app's folder would not find.
 #[tauri::command(async)]
 pub fn agent_open(state: State<AppState>, id: String) -> CmdResult<TermView> {
-    let agent = agents_list(state)
+    let agent = agents_list(state)?
         .into_iter()
         .find(|a| a.kind == AgentKind::Background && a.id.as_deref() == Some(id.as_str()))
         .ok_or("Claude no longer lists that agent")?;
@@ -203,7 +204,7 @@ pub fn agent_open(state: State<AppState>, id: String) -> CmdResult<TermView> {
 /// Claude listed is passed on, so nothing else reaches its command line.
 #[tauri::command(async)]
 pub fn agent_remove(state: State<AppState>, id: String) -> CmdResult<()> {
-    if !agents_list(state).iter().any(|a| a.id.as_deref() == Some(id.as_str())) {
+    if !agents_list(state)?.iter().any(|a| a.id.as_deref() == Some(id.as_str())) {
         return Ok(());
     }
     agents::remove(&id);
@@ -213,14 +214,15 @@ pub fn agent_remove(state: State<AppState>, id: String) -> CmdResult<()> {
 /// Deletes many ended agents at once from Claude's list. Only ids Claude lists as ended are
 /// passed on, so nothing else reaches its command line and nothing running is touched.
 #[tauri::command(async)]
-pub fn agents_remove_ended(state: State<AppState>, ids: Vec<String>) {
-    let ended: Vec<String> = agents_list(state)
+pub fn agents_remove_ended(state: State<AppState>, ids: Vec<String>) -> CmdResult<()> {
+    let ended: Vec<String> = agents_list(state)?
         .into_iter()
         .filter(|a| a.state == AgentState::Ended)
         .filter_map(|a| a.id)
         .filter(|id| ids.contains(id))
         .collect();
     agents::remove_ended(&ended);
+    Ok(())
 }
 
 /// Connects the window to a terminal and streams its output: raw bytes for what the program
