@@ -254,7 +254,7 @@ export interface Config {
 }
 
 /** A newer release on GitHub than the running build. */
-/** A newer Claude Code on Homebrew (`ow_core::brew::ClaudeUpdate`). */
+/** A newer Claude Code than the installed one (`ow_core::claude_update::ClaudeUpdate`). */
 export interface ClaudeUpdate {
   current: string;
   latest: string;

@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, Utc};
-use ow_core::brew::{self, ClaudeUpdate};
 use ow_core::cache::Cache;
+use ow_core::claude_update::{self, ClaudeUpdate};
 use ow_core::discover::{self, Candidate};
 use ow_core::github::{self, GhUser};
 use ow_core::presence::{self, Presence};
@@ -441,17 +441,17 @@ fn update_check(state: State<AppState>) -> CmdResult<Option<Update>> {
     update::check(&config(&state).update_repo, env!("CARGO_PKG_VERSION")).map_err(err)
 }
 
-/// Asks Homebrew whether Claude Code is behind, refreshing its list first when `refresh`. Off the
-/// main thread: `brew update` takes seconds.
+/// Asks whether Claude Code is behind, asking its source again when `refresh`. Off the main
+/// thread: `brew update` takes seconds.
 #[tauri::command(async)]
 fn claude_update_check(refresh: bool) -> CmdResult<Option<ClaudeUpdate>> {
-    brew::check(refresh).map_err(err)
+    claude_update::check(refresh).map_err(err)
 }
 
-/// Upgrades Claude Code with Homebrew; sessions started afterwards use the new version.
+/// Updates Claude Code the way it was installed; sessions started afterwards use the new version.
 #[tauri::command(async)]
 fn claude_update_apply() -> CmdResult<Option<String>> {
-    brew::upgrade().map_err(err)
+    claude_update::upgrade().map_err(err)
 }
 
 /// Restarts the quiet Claude agents still running an older Claude, so an upgrade shows in them.

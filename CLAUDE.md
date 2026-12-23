@@ -34,9 +34,12 @@ work on top of Avocado Sync: the check accepts the latest stable `vX.Y.Z` releas
 `avocado-manifest.json`, and installing runs `avosync install outerwordy --restart` (found on
 `PATH`, else inside `/Applications/AVOCADO SYNC.app`) in its own process group, logging to
 `update.log` beside the config; Avocado Sync verifies, quits and reopens the app. A yellow
-"update Claude" button beside it appears when Homebrew has a newer `claude-code` (`brew.rs`, checked
-hourly with `brew update`, and from disk on window focus); it runs `brew upgrade claude-code` without
-brew's auto-update, one brew call at a time, and re-checks afterwards. `scripts/install-outerwordy.sh` is the one file
+"update Claude" button beside it appears when a newer Claude Code is out (`claude_update/`, checked
+hourly and, without asking the source again, on window focus). How depends on the `claude` on the `PATH`:
+one from Claude's own installer (`native.rs`, under `~/.local/share/claude/versions/`) is compared with the
+release channel in Claude's settings and updated with `claude update`; otherwise Homebrew (`brew.rs`) is
+asked with `brew update` and it runs `brew upgrade claude-code` without brew's auto-update, one brew call
+at a time. Either way it re-checks afterwards. `scripts/install-outerwordy.sh` is the one file
 to send someone: it accepts the repo invitations, installs the newest release, links `ow`, clones
 the data repo and runs `ow init`. Builds are ad-hoc signed, Apple Silicon only.
 

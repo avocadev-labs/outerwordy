@@ -69,7 +69,7 @@ export const appVersion = () => (native ? invoke<string>("app_version") : mock.a
 export const checkUpdate = () =>
   native ? invoke<Update | null>("update_check") : mock.checkUpdate();
 export const applyUpdate = () => (native ? invoke<void>("update_apply") : mock.applyUpdate());
-/** `refresh` runs `brew update` first (seconds); without it the answer comes from disk. */
+/** `refresh` asks the source again (seconds with Homebrew); without it the answer is what is already known. */
 export const checkClaudeUpdate = (refresh: boolean) =>
   native
     ? invoke<ClaudeUpdate | null>("claude_update_check", { refresh })

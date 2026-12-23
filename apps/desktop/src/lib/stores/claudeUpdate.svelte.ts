@@ -3,13 +3,13 @@ import { i18n } from "$lib/i18n/index.svelte";
 import { field } from "$lib/stores/field.svelte";
 import type { ClaudeUpdate } from "$lib/types";
 
-/** A newer Claude Code on Homebrew, offered in the top bar beside Outerwordy's own update. */
+/** A newer Claude Code, offered in the top bar beside Outerwordy's own update. */
 class ClaudeUpdateStore {
   available = $state<ClaudeUpdate | null>(null);
   upgrading = $state(false);
 
   /**
-   * Quiet on failure, like the app's own update check. `refresh` also refreshes Homebrew's list
+   * Quiet on failure, like the app's own update check. `refresh` also asks the source again
    * (hourly); the quick form follows an upgrade made elsewhere. Skipped mid-upgrade so the
    * button cannot flicker back.
    */
@@ -23,7 +23,7 @@ class ClaudeUpdateStore {
     }
   }
 
-  /** Runs `brew upgrade`; open sessions keep their version, new ones get the upgrade. */
+  /** Installs the update; open sessions keep their version, new ones get the upgrade. */
   async install(): Promise<void> {
     if (!this.available || this.upgrading) return;
     this.upgrading = true;
@@ -38,7 +38,7 @@ class ClaudeUpdateStore {
     } finally {
       this.upgrading = false;
     }
-    // Whatever happened, show what brew says now rather than what was assumed.
+    // Whatever happened, show what is installed now rather than what was assumed.
     await this.check(false);
     await this.restartOutdatedAgents();
   }
