@@ -1,40 +1,26 @@
-//! Claude Code installed with Homebrew: whether a newer version is out, and upgrading it. The
-//! top bar offers the upgrade the way it offers Outerwordy's own update. A Claude installed any
-//! other way is not this module's business, so the check simply finds nothing.
+//! Claude Code installed with Homebrew: whether a newer version is out, and upgrading it.
 
 use std::process::Command;
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::{newer, ClaudeUpdate};
 use crate::{Error, Result};
 
 /// The Homebrew name of Claude Code, as a cask or a formula.
 const PACKAGE: &str = "claude-code";
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClaudeUpdate {
-    pub current: String,
-    pub latest: String,
-}
 
 /// Reads `brew outdated --json=v2`: the Claude Code entry, cask or formula, when there is one.
 pub fn parse_outdated(body: &str) -> Option<ClaudeUpdate> {
     let v: Value = serde_json::from_str(body).ok()?;
     let entries = ["casks", "formulae"].into_iter().filter_map(|k| v[k].as_array()).flatten();
     let entry = entries.into_iter().find(|e| e["name"] == PACKAGE)?;
-    let current = entry["installed_versions"].as_array()?.last()?.as_str()?.to_owned();
-    let latest = entry["current_version"].as_str()?.to_owned();
+    let current = entry["installed_versions"].as_array()?.last()?.as_str()?;
+    let latest = entry["current_version"].as_str()?;
     // `--greedy` reports any difference, so a Claude that updated itself past a stale Homebrew
     // list would be offered a "newer" version that is really older.
-    (version_key(&latest) > version_key(&current)).then_some(ClaudeUpdate { current, latest })
-}
-
-/// A version's numeric parts, for comparing `2.1.332` with `2.1.323` as numbers.
-fn version_key(version: &str) -> Vec<u64> {
-    version.split(|c: char| !c.is_ascii_digit()).filter_map(|part| part.parse().ok()).collect()
+    newer(current, latest)
 }
 
 /// One brew at a time: a check's `brew update` holds Homebrew's lock, and an upgrade started

@@ -7,8 +7,8 @@
 
 pub mod agents;
 pub mod ask;
-pub mod brew;
 pub mod cache;
+pub mod claude_update;
 pub mod coach;
 pub mod config;
 pub mod digest;

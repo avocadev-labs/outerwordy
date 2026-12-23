@@ -133,8 +133,10 @@ pub fn list() -> Vec<Agent> {
 }
 
 /// The Claude binary new sessions get: `claude` on the `PATH`, with its links followed (a
-/// Homebrew upgrade only moves the link to a new version folder).
-fn installed_claude() -> Option<PathBuf> {
+/// Homebrew upgrade only moves the link to a new version folder; Claude's own installer links
+/// `~/.local/bin/claude` to `~/.local/share/claude/versions/<version>`, which is how
+/// `claude_update` tells the two installs apart).
+pub(crate) fn installed_claude() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|dir| dir.join("claude")).find(|c| c.is_file())?.canonicalize().ok()
 }
