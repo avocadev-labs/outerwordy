@@ -127,7 +127,9 @@ class AlertStore {
       term,
     }));
     const long = terms.list
-      .filter((term) => advice(term, terms.tokens(term)) && !terms.needing.includes(term))
+      // A pane only visiting another's conversation gets no entry of its own for it.
+      .filter((term) => !terms.wandered(term) && !terms.needing.includes(term))
+      .filter((term) => advice(term, terms.tokens(term)))
       .map((term) => ({ id: `long:${term.id}`, kind: "long" as const, term }));
     const tips: Alert[] = coach.open.length ? [{ id: "coach", kind: "coach", term: null }] : [];
     return [...waiting, ...ready, ...long, ...tips];

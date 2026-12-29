@@ -165,6 +165,60 @@ test("back on its own unlisted conversation without the list seen, a pane lets g
   expect(screen()).toEqual({ app: "app", title: "Mine again", notes: "one" });
 });
 
+test("Claude's list is seen whichever status its count line starts with", () => {
+  shows(conversation("Second job"));
+  // A conversation waiting on a question puts "awaiting input" first.
+  shows(["Working", "1 awaiting input · 2 working · 5 completed"]);
+  expect(terms.onAgentsList(pane())).toBe(true);
+  // Not yet in the window's copy of the list: a new conversation, not the last one renamed.
+  shows(conversation("Brand new"));
+  expect(screen()).toMatchObject({ title: "Brand new", notes: null });
+});
+
+test("a line of numbers that names no status is not Claude's list", () => {
+  shows(conversation("Second job"));
+  shows(["Tests", "3 passed · 1 skipped"]);
+  expect(terms.onAgentsList(pane())).toBe(false);
+});
+
+test.each(["3 passed · 1 failed", "10 files changed · 3 failed"])(
+  "a line where only some counts name a status is not Claude's list: %s",
+  (line) => {
+    shows(conversation("Second job"));
+    shows(["Tests", line]);
+    expect(terms.onAgentsList(pane())).toBe(false);
+  },
+);
+
+test("memory is the shown conversation's, also when it reports to another pane", () => {
+  const sizes = { ...reported("two", "b2-session"), contextBySession: { "b2-session": 98_000 } };
+  terms.list = [pane("one"), { ...pane("two"), state: sizes }];
+  shows(conversation("Second job"));
+  expect(terms.tokens(pane())).toBe(98_000);
+});
+
+test("the freshest report wins when two panes hold a size for one conversation", () => {
+  const sized = (id: string, size: number, at: string | null) => ({
+    ...pane(id),
+    state: { ...reported(id, `${id}-own`), contextBySession: { "b2-session": size }, at },
+  });
+  terms.list = [
+    pane("one"),
+    sized("two", 40_000, null),
+    term("three", { state: sized("two", 98_000, "2026-12-22T11:00:00Z").state }),
+    term("four", { state: sized("two", 70_000, "2026-12-22T10:30:00Z").state }),
+  ];
+  shows(conversation("Second job"));
+  expect(terms.tokens(pane())).toBe(98_000);
+});
+
+test("a pane with no report of its own shows the size reported elsewhere", () => {
+  const sizes = { ...reported("two", "b2-session"), contextBySession: { "b2-session": 98_000 } };
+  terms.list = [term("one"), { ...pane("two"), state: sizes }];
+  shows(conversation("Second job"));
+  expect(terms.tokens(pane())).toBe(98_000);
+});
+
 // A session that runs in its pane, with an agent started from the pane's agents view
 
 test.each([
