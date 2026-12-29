@@ -40,7 +40,8 @@
 
   const heavy = $derived(
     terms.list
-      .filter((term) => term.alive && terms.tokens(term) > 0)
+      // A pane only visiting another's conversation gets no row of its own for it.
+      .filter((term) => term.alive && !terms.wandered(term) && terms.tokens(term) > 0)
       .sort((a, b) => terms.tokens(b) - terms.tokens(a))
       .slice(0, HEAVY_MAX),
   );

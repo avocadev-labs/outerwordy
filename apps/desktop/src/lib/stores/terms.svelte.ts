@@ -418,16 +418,30 @@ class TermStore {
   /**
    * The size of the conversation a pane shows now. Several conversations can report to one
    * pane (one started from its agents view does), so the pane's latest report may be another's.
+   * One picked in Claude's agents view may report to another pane, which then has its size.
    */
   tokens(term: Term): number {
     const state = term.state;
-    if (!state) return 0;
     const shown = this.shownSession(term);
     if (shown === null) return 0;
-    return (
-      state.contextBySession?.[shown] ??
-      (state.sessionId === shown || !state.sessionId ? (state.contextTokens ?? 0) : 0)
-    );
+    const reported = state?.contextBySession?.[shown] ?? this.reportedElsewhere(shown);
+    if (reported !== null) return reported;
+    if (!state) return 0;
+    return state.sessionId === shown || !state.sessionId ? (state.contextTokens ?? 0) : 0;
+  }
+
+  /**
+   * The size a conversation last reported to any pane here; `null` when it reported to none.
+   * Several panes can hold one, so the freshest report wins, not the first pane in the list.
+   */
+  private reportedElsewhere(sessionId: string): number | null {
+    let latest: { size: number; at: string } | null = null;
+    for (const other of this.list) {
+      const size = other.state?.contextBySession?.[sessionId];
+      const at = other.state?.at ?? "";
+      if (size !== undefined && (latest === null || at > latest.at)) latest = { size, at };
+    }
+    return latest?.size ?? null;
   }
 
   /** Whether a pane shows Claude's agents list, where no one conversation is on screen. */

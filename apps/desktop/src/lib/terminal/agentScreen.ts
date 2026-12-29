@@ -10,9 +10,14 @@ const NAMED_BORDER = /^─{3,} (.+?) ─+$/;
 /** The footer's pointer to the agents view: `← 5 agents`, `← 1 agent` or `← for agents`. */
 const BACK_TO_AGENTS = /← (?:\d+ agents?|for agents)\b/;
 
-/** The agents view's count line: `2 working · 1 completed`, `1 completed`. */
-const AGENTS_COUNT =
-  /^\d+ (?:working|completed|blocked|waiting|idle|stopped|failed|needs input)(?: · \d+ [a-z ]+)*$/;
+/** One count of the agents view's count line. Claude puts any of its statuses first. */
+const COUNT =
+  "\\d+ (?:working|completed|blocked|waiting|idle|stopped|failed|needs input|awaiting input)";
+/**
+ * The agents view's count line: `1 awaiting input · 2 working · 1 completed`, `1 completed`.
+ * Every count names a status of Claude's, or a test summary (`3 passed · 1 failed`) reads as it.
+ */
+const AGENTS_COUNT = new RegExp(`^${COUNT}(?: · ${COUNT})*$`);
 
 /** Whether the screen is Claude's agents list itself (after ←), not any one conversation. */
 export function onAgentsList(lines: string[]): boolean {

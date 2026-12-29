@@ -13,7 +13,8 @@
     compact?: boolean;
   }
   let { term, compact = false }: Props = $props();
-  const tokens = $derived(term.state ? terms.tokens(term) : null);
+  // A pane with no report of its own still shows a conversation another pane has the size of.
+  const tokens = $derived(term.state || terms.tokens(term) > 0 ? terms.tokens(term) : null);
   const advised = $derived(advice(term, terms.tokens(term)));
   const word = $derived(
     (tokens ?? 0) >= CONTEXT_HOT
