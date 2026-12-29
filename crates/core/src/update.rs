@@ -137,6 +137,13 @@ pub fn bundle_version(bundle: &Path) -> Result<String> {
     run("/usr/libexec/PlistBuddy", &["-c", "Print :CFBundleShortVersionString", &plist.to_string_lossy()])
 }
 
+/// The version the copy at `exe` really is: the one stamped on the bundle around it, which is
+/// what Avocado Sync releases and compares, else `built` (a dev run has no bundle). An automatic
+/// publish stamps only the bundle, so `built` can be one release behind the copy it is in.
+pub fn running_version(exe: &Path, built: &str) -> String {
+    bundle_of(exe).and_then(|bundle| bundle_version(&bundle).ok()).filter(|v| !v.is_empty()).unwrap_or_else(|| built.to_owned())
+}
+
 fn is_executable(path: &Path) -> bool {
     path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
@@ -202,6 +209,31 @@ mod tests {
         let exe = Path::new("/Applications/Outerwordy.app/Contents/MacOS/outerwordy");
         assert_eq!(bundle_of(exe), Some(PathBuf::from("/Applications/Outerwordy.app")));
         assert_eq!(bundle_of(Path::new("/repo/target/debug/outerwordy")), None);
+    }
+
+    #[test]
+    fn the_running_version_is_the_bundles_not_the_built_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let contents = tmp.path().join("Outerwordy.app/Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        let plist = r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>0.11.4</string></dict></plist>"#;
+        std::fs::write(contents.join("Info.plist"), plist).unwrap();
+        assert_eq!(running_version(&contents.join("MacOS/outerwordy-desktop"), "0.11.3"), "0.11.4");
+    }
+
+    #[test]
+    fn outside_a_bundle_the_running_version_is_the_built_one() {
+        assert_eq!(running_version(Path::new("/repo/target/debug/outerwordy-desktop"), "0.11.3"), "0.11.3");
+        assert_eq!(running_version(Path::new("/nowhere/Gone.app/Contents/MacOS/x"), "0.11.3"), "0.11.3");
+    }
+
+    #[test]
+    fn a_bundle_without_a_readable_version_falls_back_to_the_built_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let contents = tmp.path().join("Outerwordy.app/Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        std::fs::write(contents.join("Info.plist"), "not a plist").unwrap();
+        assert_eq!(running_version(&contents.join("MacOS/outerwordy-desktop"), "0.11.3"), "0.11.3");
     }
 
     #[test]

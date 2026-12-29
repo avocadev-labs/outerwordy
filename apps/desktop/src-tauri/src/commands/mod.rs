@@ -1,6 +1,7 @@
 //! Commands the window calls. Each one is a thin translation to the core; errors become strings.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use chrono::{DateTime, Duration, Utc};
 use ow_core::cache::Cache;
@@ -429,16 +430,31 @@ fn review(state: State<AppState>) -> CmdResult<Vec<ReviewItem>> {
     Ok(items)
 }
 
-/// The version this build reports; the updater compares releases against it.
+/// The version of the copy that is running: the bundle's stamped one, which an automatic publish
+/// moves without rebuilding the number compiled in here. The updater compares releases against it.
+/// Read once, at the first update check after launch: a bundle swapped under a copy that is still
+/// running must not make the old copy call itself the new one.
+fn running_version() -> &'static str {
+    static AT_LAUNCH: OnceLock<String> = OnceLock::new();
+    AT_LAUNCH.get_or_init(|| {
+        let built = env!("CARGO_PKG_VERSION");
+        match std::env::current_exe().and_then(|exe| exe.canonicalize()) {
+            Ok(exe) => update::running_version(&exe, built),
+            Err(_) => built.to_owned(),
+        }
+    })
+}
+
+/// The version this copy reports.
 #[tauri::command]
 fn app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_owned()
+    running_version().to_owned()
 }
 
 /// Looks on GitHub for a newer release. Runs off the main thread: `gh` can take a second.
 #[tauri::command(async)]
 fn update_check(state: State<AppState>) -> CmdResult<Option<Update>> {
-    update::check(&config(&state).update_repo, env!("CARGO_PKG_VERSION")).map_err(err)
+    update::check(&config(&state).update_repo, running_version()).map_err(err)
 }
 
 /// Asks whether Claude Code is behind, asking its source again when `refresh`. Off the main
