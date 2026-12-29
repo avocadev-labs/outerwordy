@@ -32,7 +32,7 @@
     const app = field.find(term.project)?.project.title ?? term.project;
     if (alert.kind === "long")
       return `${app} · ${t("alert.long.sub", { k: Math.round(terms.tokens(term) / 1000) })}`;
-    return [app, needLine(term) || term.goal].filter(Boolean).join(" · ");
+    return [app, needLine(term) || terms.rowGoal(term)].filter(Boolean).join(" · ");
   }
 
   function go(alert: Alert) {

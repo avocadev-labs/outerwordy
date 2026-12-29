@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
+  import { field } from "$lib/stores/field.svelte";
   import { terms } from "$lib/stores/terms.svelte";
   import * as api from "$lib/terminal/api";
   import type { DigestKind, Term } from "$lib/terminal/types";
@@ -39,9 +40,11 @@
   let asked = 0;
 
   async function retell(kind: DigestKind) {
+    const session = terms.shownSession(term);
+    if (session === null) return field.say(t("term.session.unknown"));
     const mine = ++asked;
     digest = { kind, text: null, error: null };
-    const result = await api.digest(term.id, terms.shownSession(term), kind).then(
+    const result = await api.digest(term.id, session, kind).then(
       (text) => ({ kind, text, error: null }),
       (e: unknown) => ({ kind, text: null, error: String(e) }),
     );

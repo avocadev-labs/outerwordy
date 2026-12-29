@@ -269,6 +269,7 @@ export const en = {
   "digest.working": "Reading Claude's last message…",
   "digest.close": "Close",
   "term.answer.copied": "Copied Claude's latest answer ({n} characters)",
+  "term.session.unknown": "Not sure yet which session is on screen. Try again in a moment.",
   "term.answer.none": "Claude has written nothing in this session yet",
   "term.conversation.copied": "Copied the whole conversation ({n} characters)",
   "term.context": "memory",

@@ -31,10 +31,10 @@
   /** What is typed in the rail's search; empty shows every session. */
   let query = $state("");
 
-  /** Whether a session is found by the search: its app, its goal or the conversation shown. */
+  /** Whether a session is found by the search: by the app and the name its row shows. */
   function found(term: Term): boolean {
-    const app = terms.shownApp(term);
-    return matchesQuery(query, [app, field.find(app)?.project.title, terms.shownGoal(term)]);
+    const app = terms.rowApp(term);
+    return matchesQuery(query, [app, field.find(app)?.project.title, terms.rowGoal(term)]);
   }
 
   /** Whether the search holds text; the rail lists sessions only then. */
