@@ -39,6 +39,7 @@ export const termStart = (project: string, kind: TermKind, options: StartOptions
         resume: options.resume ?? null,
         notesFrom: options.notesFrom ?? null,
         also: options.also ?? null,
+        coach: options.coach ?? null,
       })
     : mock.termStart(project, kind, options);
 

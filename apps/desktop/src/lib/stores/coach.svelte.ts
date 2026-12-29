@@ -4,6 +4,7 @@ import {
   habitsPrompt,
   optimizeAllPrompt,
   promptFor,
+  titleOf,
   type Ledger,
   type Part,
 } from "$lib/coach/prompts";
@@ -320,7 +321,7 @@ class CoachStore {
     if (!habits.length && lone && rest.length === 1)
       return { findings: rest, prompt: promptFor(lone, terms.list) };
     const parts: Part[] = rest.map((f) => ({
-      title: f.task?.title ?? (f.kind === "claudeMd" ? `CLAUDE.md for ${f.project}` : f.id),
+      title: titleOf(f),
       folder: f.project ? (field.find(f.project)?.project.localPath ?? f.project) : null,
       prompt: promptFor(f, terms.list),
     }));
@@ -354,6 +355,7 @@ class CoachStore {
     const term = await terms.start(host, "claude", {
       prompt,
       also: also?.filter((id) => id !== host),
+      coach: findings.map((f) => ({ id: f.id, title: titleOf(f) })),
     });
     if (!term) return null;
     const at = Date.now();
