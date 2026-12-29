@@ -28,8 +28,8 @@ Avocado Sync versions, signs, publishes and installs it on every Mac. Bump `vers
 before a hand release: `avosync release` refuses a bundle whose version differs. An automatic
 publish only stamps the bundle's Info.plist, so the number compiled in stays one behind; the app
 and `ow update` therefore read their version from the bundle they run in
-(`update::running_version`), never from `CARGO_PKG_VERSION`, or the update button would offer the
-release that is already installed. The old
+(`update::running_version`; the app falls back to `CARGO_PKG_VERSION` only in a dev run outside a
+bundle), or the update button would offer the release that is already installed. The old
 `scripts/release.sh` and its `Outerwordy-macos-arm64.tar.gz` asset are retired (last: v0.8.40).
 
 The in-app green "update to {v}" button and `ow update [--apply]` (`crates/core/src/update.rs`)

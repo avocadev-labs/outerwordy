@@ -228,6 +228,15 @@ mod tests {
     }
 
     #[test]
+    fn a_bundle_without_a_readable_version_falls_back_to_the_built_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        let contents = tmp.path().join("Outerwordy.app/Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        std::fs::write(contents.join("Info.plist"), "not a plist").unwrap();
+        assert_eq!(running_version(&contents.join("MacOS/outerwordy-desktop"), "0.11.3"), "0.11.3");
+    }
+
+    #[test]
     fn the_highest_stable_tag_wins_numerically() {
         let listing = "a\trefs/tags/v0.8.9\nb\trefs/tags/v0.8.24\nc\trefs/tags/v0.8.10\nd\trefs/tags/v0.9.0-beta.1\n";
         assert_eq!(highest_tag(listing).as_deref(), Some("v0.8.24"));
