@@ -27,7 +27,7 @@ pub struct PrApp {
 /// Each app's GitHub repo and how its card looks, by app id. Left out: apps without a repo,
 /// and repos that are not the team's (an upstream project an app tracks, such as a fork's
 /// source), whose pull requests are strangers' and must never meet Merge all.
-fn repos(state: &State<AppState>) -> CmdResult<HashMap<String, (String, PrApp)>> {
+pub(super) fn repos(state: &State<AppState>) -> CmdResult<HashMap<String, (String, PrApp)>> {
     let (projects, _) = store(state).load_all().map_err(err)?;
     let linked: Vec<(Project, String)> = projects
         .into_iter()

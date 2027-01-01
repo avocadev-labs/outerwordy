@@ -115,10 +115,14 @@ class PrsStore {
    * Shows the job's open session, or starts one with `prompt` and shows it. An app with a
    * folder on this Mac gets the session there; one without (the other person's) gets it in the
    * shared workspace, where the prompt clones the repo for the job. A press while one is
-   * starting does nothing, so a double press never makes two.
+   * starting does nothing, so a double press never makes two. Returns whether a session is open.
    */
-  private async run(job: string, project: string, prompt: (local: string | null) => string) {
-    if (this.starting.has(job)) return;
+  async run(
+    job: string,
+    project: string,
+    prompt: (local: string | null) => string,
+  ): Promise<boolean> {
+    if (this.starting.has(job)) return true;
     const open = this.sessionOf(job);
     const local = field.find(project)?.project.localPath ?? null;
     this.starting.add(job);
@@ -130,10 +134,11 @@ class PrsStore {
     } finally {
       this.starting.delete(job);
     }
-    if (!term) return;
+    if (!term) return false;
     this.sessions = { ...this.sessions, [job]: term.id };
     terms.focus(term.id);
     nav.go("sessions");
+    return true;
   }
 
   /**

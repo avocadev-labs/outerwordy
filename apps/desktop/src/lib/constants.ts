@@ -64,5 +64,12 @@ export const TEXT_STEP = 0.1;
 export const TEXT_MIN = 0.7;
 export const TEXT_MAX = 2.4;
 export const COACH_REFRESH_MS = 6 * 60 * 60_000;
+/** Status layout: how long a release stays worth trying, and how long until a change is stuck. */
+export const TRY_WITHIN_DAYS = 30;
+export const STUCK_AFTER_DAYS = 7;
+/** Rows each Status group shows before "Show more". */
+export const STATUS_ROWS = 8;
+/** What the two of us are called, by GitHub login. Anyone else shows as their login. */
+export const PERSON_NAME: Record<string, string> = { "Alina-sul": "Alina", "dorefraim-dev": "Dor" };
 /** How many projects Claude assesses at the same time on a first run. */
 export const ASSESS_AT_ONCE = 3;

@@ -1,0 +1,206 @@
+<script lang="ts">
+  import { PERSON_NAME } from "$lib/constants";
+  import { isolate, shortDate } from "$lib/format";
+  import { t } from "$lib/i18n/index.svelte";
+  import { needsHands, plainTitle, type ReadyItem, type StuckItem } from "$lib/status";
+  import { field } from "$lib/stores/field.svelte";
+  import { rowKey, status } from "$lib/stores/status.svelte";
+  import type { ProjectStatus } from "$lib/types";
+  import StatusRow from "./StatusRow.svelte";
+  import StatusSection from "./StatusSection.svelte";
+
+  /** The row whose box is open under it, and what is being typed there. */
+  let opened = $state<string | null>(null);
+  let problem = $state("");
+  let saving = $state(false);
+
+  function toggle(key: string) {
+    opened = opened === key ? null : key;
+    problem = "";
+  }
+
+  async function saveProblem(item: ReadyItem) {
+    const text = problem.trim();
+    if (!text || saving) return;
+    saving = true;
+    // A failed save leaves the words in the box.
+    if (await status.wrong(item, text)) opened = null;
+    saving = false;
+  }
+
+  const focus = (node: HTMLElement) => node.focus();
+
+  const stuckText = ({ prs }: StuckItem) => {
+    const what = isolate(plainTitle(prs[0]!.title));
+    return prs.length === 1
+      ? t("board.stuck.one", { what })
+      : t("board.stuck.many", { n: prs.length, what });
+  };
+  const nextMeta = (p: ProjectStatus) => {
+    if (p.waitingOn) return t("board.next.waiting", { w: isolate(p.waitingOn) });
+    return needsHands(p) ? t("board.next.hands") : "";
+  };
+</script>
+
+<div>
+  {#if field.people.length > 1}
+    <div class="seg" role="group" aria-label={t("board.who")}>
+      <button
+        class:on={field.who === "all"}
+        aria-pressed={field.who === "all"}
+        onclick={() => (field.who = "all")}>{t("board.who.all")}</button
+      >
+      {#each field.people as { login } (login)}
+        <button
+          class:on={field.who === login}
+          aria-pressed={field.who === login}
+          onclick={() => (field.who = login)}>{PERSON_NAME[login] ?? login}</button
+        >
+      {/each}
+    </div>
+  {/if}
+
+  {#if status.projects === null}
+    <p class="reading" role="status">
+      {#if status.failed}
+        {t("board.failed")}
+        <button class="btn ghost sm" onclick={() => status.load()}>{t("board.retry")}</button>
+      {:else}{t("board.loading")}{/if}
+    </p>
+  {:else}
+    <StatusSection
+      title={t("board.ready")}
+      sub={t("board.ready.sub")}
+      empty={t("board.ready.empty")}
+      color="green"
+      items={status.ready}
+      keyOf={(item) => item.project.id}
+    >
+      {#snippet row(item)}
+        {@const key = rowKey("ready", item.project.id)}
+        <StatusRow
+          project={item.project}
+          when={shortDate(item.release.publishedAt, "en")}
+          text={item.release.whatsNew ?? null}
+          missing={t("board.ready.none")}
+          meta={t("board.version", { v: item.release.version })}
+          said={status.said[key]}
+          drawer={opened === key ? wrong : undefined}
+        >
+          {#snippet actions()}
+            <button class="btn sm main" onclick={() => status.works(item)}
+              >{t("board.works")}</button
+            >
+            <button class="btn ghost sm" aria-expanded={opened === key} onclick={() => toggle(key)}
+              >{t("board.wrong")}</button
+            >
+          {/snippet}
+        </StatusRow>
+        {#snippet wrong()}
+          <textarea
+            aria-label={t("board.wrong.label")}
+            placeholder={t("board.wrong.ph")}
+            dir="auto"
+            bind:value={problem}
+            use:focus
+          ></textarea>
+          <button
+            class="btn sm main"
+            disabled={!problem.trim() || saving}
+            onclick={() => saveProblem(item)}>{t("board.wrong.save")}</button
+          >
+        {/snippet}
+      {/snippet}
+    </StatusSection>
+
+    <StatusSection
+      title={t("board.stuck")}
+      sub={t("board.stuck.sub")}
+      empty={t("board.stuck.empty")}
+      color="amber"
+      items={status.stuck}
+      keyOf={(item) => item.project.id}
+    >
+      {#snippet row(item)}
+        {@const key = rowKey("stuck", item.project.id)}
+        <StatusRow
+          project={item.project}
+          text={stuckText(item)}
+          missing=""
+          meta={t("board.since", { d: shortDate(item.prs[0]?.createdAt, "en") })}
+          said={status.said[key]}
+          drawer={opened === key ? decide : undefined}
+        >
+          {#snippet actions()}
+            <button class="btn sm main" aria-expanded={opened === key} onclick={() => toggle(key)}
+              >{t("board.decide")}</button
+            >
+          {/snippet}
+        </StatusRow>
+        {#snippet decide()}
+          <p>{t("board.decide.ask", { p: isolate(item.project.title) })}</p>
+          <div class="row">
+            <button class="btn sm main" onclick={() => status.finish(item)}
+              >{t("board.finish")}</button
+            >
+            <button class="btn ghost sm" onclick={() => status.park(item)}>{t("board.park")}</button
+            >
+            <button class="btn ghost sm" onclick={() => status.drop(item)}>{t("board.drop")}</button
+            >
+          </div>
+        {/snippet}
+      {/snippet}
+    </StatusSection>
+
+    <StatusSection
+      title={t("board.next")}
+      sub={t("board.next.sub")}
+      empty={t("board.next.empty")}
+      color="cyan"
+      items={status.next}
+      keyOf={(project) => project.id}
+    >
+      {#snippet row(project)}
+        <StatusRow
+          {project}
+          text={project.next}
+          missing={t("board.next.none")}
+          meta={nextMeta(project)}
+          said={status.said[rowKey("next", project.id)]}
+        >
+          {#snippet actions()}
+            <button class="btn sm main" onclick={() => status.start(project)}
+              >{t(project.next ? "board.start" : "board.plan")}</button
+            >
+          {/snippet}
+        </StatusRow>
+      {/snippet}
+    </StatusSection>
+  {/if}
+</div>
+
+<style>
+  .main {
+    background: var(--c);
+  }
+  .btn {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 13.5px;
+  }
+  p {
+    margin: 0 0 10px;
+  }
+  .reading {
+    margin-top: 20px;
+    color: var(--fg3);
+  }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 64px;
+    margin-bottom: 10px;
+    font: inherit;
+    resize: vertical;
+  }
+</style>

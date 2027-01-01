@@ -12,6 +12,7 @@ import type {
   OpenPr,
   Plan,
   Project,
+  Release,
   Size,
 } from "../types";
 
@@ -61,6 +62,9 @@ export function project(p: Partial<Project> & Pick<Project, "id" | "title" | "do
     ...p,
   };
 }
+
+/** The one sample project that is only the other person's: on the Status layout, not the field. */
+export const NOT_MINE = "instant-wave-trim";
 
 export const projects: Project[] = [
   project({
@@ -169,6 +173,14 @@ export const projects: Project[] = [
     domain: "learning",
     shelvedAt: "2025-10-28",
   }),
+  project({
+    id: NOT_MINE,
+    title: "InstantWaveTrim",
+    domain: "music",
+    owner: OTHER,
+    repo: "avocadev-labs/instant-wave-trim",
+    next: "Listen to the trimmed kicks on the Rytm.",
+  }),
 ];
 
 export const plans: Record<string, Plan> = {
@@ -183,7 +195,37 @@ export const plans: Record<string, Plan> = {
 
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 
+export const releases: Record<string, Release> = {
+  outerwordy: { version: "0.11.6", publishedAt: iso(1), whatsNew: "See what to try next." },
+  cymatik: { version: "0.3.0", publishedAt: iso(4) },
+  [NOT_MINE]: {
+    version: "1.2.0",
+    publishedAt: iso(6),
+    whatsNew: "Export straight to the Analog Rytm.",
+  },
+};
+
 export const openPrs: Record<string, OpenPr[]> = {
+  [NOT_MINE]: [
+    {
+      number: 4,
+      title: "feat(export): Analog Rytm export",
+      author: OTHER,
+      url: "https://github.com/avocadev-labs/instant-wave-trim/pull/4",
+      createdAt: iso(20),
+      state: "open",
+      branch: "rytm-export",
+    },
+    {
+      number: 5,
+      title: "fix: silence at the end is trimmed",
+      author: OTHER,
+      url: "https://github.com/avocadev-labs/instant-wave-trim/pull/5",
+      createdAt: iso(12),
+      state: "conflicts",
+      branch: "trim-tail",
+    },
+  ],
   partgeist: [
     {
       number: 27,

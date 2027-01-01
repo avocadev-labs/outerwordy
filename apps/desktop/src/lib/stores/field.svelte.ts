@@ -208,6 +208,21 @@ class FieldStore {
     }
   }
 
+  /**
+   * Patches any project, the other person's too. One that is not on the field stays off it: the
+   * field holds only this person's own.
+   */
+  async patchAny(id: string, patch: Patch): Promise<boolean> {
+    if (this.find(id)) return this.patch(id, patch);
+    try {
+      this.reportSync((await api.patchProject(id, patch)).sync);
+      return true;
+    } catch (e) {
+      this.say(String(e));
+      return false;
+    }
+  }
+
   /** Applies a pasted envelope as it is. */
   async applyText(text: string): Promise<boolean> {
     try {
