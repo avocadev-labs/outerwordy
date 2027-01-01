@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { PERSON_NAME } from "$lib/constants";
+  import { t } from "$lib/i18n/index.svelte";
+  import type { Answer } from "$lib/stores/status.svelte";
   import type { ProjectStatus } from "$lib/types";
 
   interface Props {
@@ -12,16 +14,46 @@
     missing: string;
     meta: string;
     /** What was answered on this row; it replaces the buttons. */
-    said?: string;
+    said?: Answer;
     actions: Snippet;
     /** What opens under the row, over its full width. */
     drawer?: Snippet;
+    /** Escape was pressed while the drawer is open. */
+    onclose?: () => void;
   }
-  let { project, when, text, missing, meta, said, actions, drawer }: Props = $props();
+  let { project, when, text, missing, meta, said, actions, drawer, onclose }: Props = $props();
   const owner = $derived(PERSON_NAME[project.owner] ?? project.owner);
+  /** Whether a button here was pressed, so only that row's answer takes the focus. */
+  let acted = false;
+
+  /** Escape closes the drawer and returns to the button that opened it. */
+  function keyboard(line: HTMLElement) {
+    const press = () => (acted = true);
+    const key = async (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !drawer || !onclose) return;
+      e.stopPropagation();
+      const opener = line.querySelector<HTMLElement>('[aria-expanded="true"]');
+      onclose();
+      await tick();
+      opener?.focus();
+    };
+    line.addEventListener("click", press);
+    line.addEventListener("keydown", key);
+    return {
+      destroy() {
+        line.removeEventListener("click", press);
+        line.removeEventListener("keydown", key);
+      },
+    };
+  }
+
+  /** The pressed button is gone: the keyboard goes on from the answer that replaced it. */
+  const land = (node: HTMLElement) => {
+    if (acted) node.focus();
+  };
 </script>
 
-<div class="line">
+<div class="line" use:keyboard>
   <div>
     <div class="name" dir="auto">{project.title}</div>
     <div class="meta">{owner}{when ? `, ${when}` : ""}</div>
@@ -31,7 +63,12 @@
     {#if meta}<div class="meta" dir="auto">{meta}</div>{/if}
   </div>
   <div class="acts">
-    {#if said}<span class="done" role="status">{said}</span>{:else}{@render actions()}{/if}
+    {#if said}
+      <span class="done" role="status" tabindex="-1" use:land>{said.text}</span>
+      {#if said.show}
+        <button class="btn quiet" onclick={said.show}>{t("board.show")}</button>
+      {/if}
+    {:else}{@render actions()}{/if}
   </div>
   {#if drawer && !said}<div class="drawer">{@render drawer()}</div>{/if}
 </div>
@@ -48,6 +85,9 @@
   }
   .name {
     font-weight: 600;
+    /* As its owner wrote it: the app-wide style is capitals. */
+    text-transform: none;
+    letter-spacing: 0;
     overflow-wrap: anywhere;
   }
   .meta {
@@ -66,6 +106,7 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
   }
   .done {

@@ -169,6 +169,7 @@ export const readStatus = async (): Promise<ProjectStatus[]> =>
         release: data.releases[p.id] ?? null,
       };
     });
+export const refreshStatus = async (): Promise<boolean> => true;
 export const mergePr = async (): Promise<void> => {};
 export const reveal = async (): Promise<void> => {};
 export const excludePath = async (path: string): Promise<Config> => {

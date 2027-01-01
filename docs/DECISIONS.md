@@ -213,3 +213,5 @@ Alina approved it next to the lanes, which stay as they are (`docs/design/status
 what both people kept asking in chat: what is new to try, what is stuck, what comes next. "What is
 new" is the sentence in the release notes, so a merge message should say it in plain words. The
 Alina/Dor filter goes by owner only: a project owned by the organisation shows under Both.
+Reading what is on this Mac (`status_read`) is separate from asking GitHub (`status_refresh`), so the
+layout can read again after every save, sync and focus without waiting for the network.

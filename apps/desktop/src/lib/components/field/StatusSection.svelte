@@ -8,12 +8,16 @@
     sub: string;
     /** What to say when there is nothing in it. */
     empty: string;
+    /** What is not known yet, or could not be read: said instead of `empty`, or under the rows. */
+    note?: string;
+    /** Offered beside the note, to read again. */
+    onretry?: () => void;
     color: string;
     items: T[];
     keyOf: (item: T) => string;
     row: Snippet<[T]>;
   }
-  let { title, sub, empty, color, items, keyOf, row }: Props = $props();
+  let { title, sub, empty, note, onretry, color, items, keyOf, row }: Props = $props();
   let all = $state(false);
   const shown = $derived(all ? items : items.slice(0, STATUS_ROWS));
   const hidden = $derived(items.length - shown.length);
@@ -25,8 +29,14 @@
   {#each shown as item (keyOf(item))}
     {@render row(item)}
   {:else}
-    <p class="empty">{empty}</p>
+    {#if !note}<p class="empty">{empty}</p>{/if}
   {/each}
+  {#if note}
+    <p class="empty" role="status">
+      {note}
+      {#if onretry}<button class="btn quiet" onclick={onretry}>{t("board.retry")}</button>{/if}
+    </p>
+  {/if}
   {#if hidden > 0}
     <button class="btn quiet" onclick={() => (all = true)}>{t("board.more", { n: hidden })}</button>
   {/if}

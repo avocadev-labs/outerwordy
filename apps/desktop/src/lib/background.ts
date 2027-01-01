@@ -18,8 +18,18 @@ import { terms } from "$lib/stores/terms.svelte";
 import { usage } from "$lib/stores/usage.svelte";
 import { AGENTS_REFRESH_MS, USAGE_REFRESH_MS } from "$lib/terminal/constants";
 import { selfTest } from "$lib/terminal/selftest";
+import type { SyncReport } from "$lib/types";
 
 const AGENTS_RESTARTED_KEY = "ow.agentsRestartedAtLaunch";
+
+/** What is known already first, then what GitHub says now. */
+const loadStatus = () => status.load().then(() => status.refresh());
+
+/** Someone else's changes reach both the field and the Status layout. */
+async function synced(report: SyncReport): Promise<void> {
+  await field.synced(report);
+  if (report.changed) await status.load();
+}
 
 /**
  * Loads the field and keeps it fresh while the window lives: on a timer, when the window gains
@@ -30,7 +40,7 @@ export function startBackground(): () => void {
     .load()
     .then(applyHash)
     // The self-test needs the projects, not GitHub: with many repos that refresh takes minutes.
-    .then(() => Promise.all([field.refreshGithub(), prs.load(), status.load(), selfTest()]));
+    .then(() => Promise.all([field.refreshGithub(), prs.load(), loadStatus(), selfTest()]));
   // One small `gh api` call; coming back to the window shows a fresh release within seconds,
   // and the gap keeps quick window switching from repeating it.
   let updateCheckedAt = 0;
@@ -57,7 +67,7 @@ export function startBackground(): () => void {
     setInterval(() => field.load(), FIELD_REFRESH_MS),
     setInterval(() => field.refreshGithub(), GITHUB_REFRESH_MS),
     setInterval(() => prs.load(), GITHUB_REFRESH_MS),
-    setInterval(() => status.load(), GITHUB_REFRESH_MS),
+    setInterval(() => status.refresh(), GITHUB_REFRESH_MS),
     setInterval(() => checkUpdate(0), UPDATE_CHECK_MS),
     setInterval(() => claudeUpdate.check(true), CLAUDE_UPDATE_CHECK_MS),
     setInterval(() => coach.load(), COACH_REFRESH_MS),
@@ -66,6 +76,7 @@ export function startBackground(): () => void {
   ];
   const onFocus = () => {
     void field.load();
+    void status.load();
     void usage.freshen();
     if (checkUpdate(UPDATE_FOCUS_GAP_MS)) void claudeUpdate.check(false);
   };
@@ -73,7 +84,7 @@ export function startBackground(): () => void {
 
   let stopped = false;
   let unlisten = () => {};
-  void onSynced((report) => field.synced(report)).then((stop) => {
+  void onSynced((report) => synced(report)).then((stop) => {
     // The listener can arrive after the window is already gone.
     if (stopped) stop();
     else unlisten = stop;

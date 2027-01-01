@@ -43,6 +43,8 @@ class PrsStore {
   loading = $state(false);
   /** When the list was last read, for the line under the heading. */
   readAt = $state<string | null>(null);
+  /** Whether the last read failed altogether: `gh` missing, signed out or offline. */
+  readFailed = $state(false);
   private merged = $state<string[]>([]);
   /** The app whose Combine & resolve was pressed once and now asks to be confirmed. */
   combineAsking = $state<string | null>(null);
@@ -88,15 +90,17 @@ class PrsStore {
       this.failed = read.failed;
       this.merged = [];
       this.readAt = new Date().toISOString();
+      this.readFailed = false;
     } catch {
-      // `gh` missing or signed out: nothing to list.
+      // `gh` missing or signed out: the list stays as it was.
+      this.readFailed = true;
     } finally {
       this.loading = false;
     }
   }
 
   /** The session a job started, while it is still open. */
-  private sessionOf(job: string): string | null {
+  sessionOf(job: string): string | null {
     const id = this.sessions[job];
     return id && terms.byId(id) ? id : null;
   }

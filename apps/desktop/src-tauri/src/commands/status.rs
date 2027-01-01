@@ -9,7 +9,7 @@ use ow_core::model::{Domain, MoveKind, MoveState};
 use serde::Serialize;
 use tauri::State;
 
-use super::prs::{self, PrApp};
+use super::prs;
 use super::{err, store, CmdResult};
 use crate::AppState;
 
@@ -45,29 +45,27 @@ pub struct ProjectStatus {
     release: Option<Release>,
 }
 
-/// The newest release per repo, asked now, or the last known ones without GitHub.
-fn releases(repos: &HashMap<String, (String, PrApp)>) -> HashMap<String, Release> {
-    let slugs: Vec<String> = repos.values().map(|(slug, _)| slug.clone()).collect();
-    match github::latest_releases(&slugs) {
-        Some(found) => {
-            // Loaded just before saving: the GitHub refresh writes the same file.
-            let mut cache = Cache::load();
-            cache.put(RELEASES_KEY, &found);
-            cache.save();
-            found
-        }
-        None => Cache::load().get_stale(RELEASES_KEY).unwrap_or_default(),
-    }
+/// Asks GitHub for the newest release per repo and remembers them for `status_read`. Returns
+/// whether GitHub answered; when it did not, the last known ones stay.
+#[tauri::command(async)]
+pub fn status_refresh(state: State<AppState>) -> CmdResult<bool> {
+    let slugs: Vec<String> = prs::repos(&state)?.into_values().map(|(slug, _)| slug).collect();
+    let Some(found) = github::latest_releases(&slugs) else { return Ok(false) };
+    // Loaded just before saving: the GitHub refresh writes the same file.
+    let mut cache = Cache::load();
+    cache.put(RELEASES_KEY, &found);
+    cache.save();
+    Ok(true)
 }
 
-/// Every project that is not archived, with its newest release and next step. Waits on GitHub,
-/// so the window calls it after first paint.
+/// Every project that is not archived, with its last known release and its next step. Asks
+/// nothing of GitHub, so the window calls it whenever something changed.
 #[tauri::command(async)]
 pub fn status_read(state: State<AppState>) -> CmdResult<Vec<ProjectStatus>> {
     let store = store(&state);
     let (projects, _) = store.load_all().map_err(err)?;
     let repos = prs::repos(&state)?;
-    let mut releases = releases(&repos);
+    let mut releases: HashMap<String, Release> = Cache::load().get_stale(RELEASES_KEY).unwrap_or_default();
     Ok(projects
         .into_iter()
         .filter(|p| !p.archived)
