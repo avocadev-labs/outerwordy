@@ -257,6 +257,7 @@ export const en = {
   "board.wrong": "Something’s wrong",
   "board.wrong.label": "What went wrong",
   "board.wrong.ph": "What did you do, and what happened?",
+  "board.wrong.about": "You wrote this about version {v}.",
   "board.wrong.save": "Save",
   "board.wrong.done": "Saved as the first thing to fix",
   "board.stuck": "Stuck",

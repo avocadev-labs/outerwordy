@@ -268,6 +268,22 @@ test("a step finished elsewhere does not start again", async () => {
   expect(status.next[0]!.next).toBe("Mix");
 });
 
+test("a step is not started when it cannot be checked first", async () => {
+  core.projects = [project("app", { next: "Record" })];
+  await status.load();
+  core.failing = true;
+  await status.start(status.next[0]!);
+  expect(field.toast).toContain("could not be read");
+});
+
+test("confirming a version forgets what was typed about it", async () => {
+  core.projects = [released("app", "1.2", 1)];
+  await status.load();
+  type(status.ready[0]!, "No sound");
+  await status.works(status.ready[0]!);
+  expect(status.drafts).toEqual({});
+});
+
 test("a started step says so until the step changes or its session closes", async () => {
   core.projects = [project("app", { next: "Record" })];
   await status.load();
@@ -327,4 +343,6 @@ test("a project without a repo of ours works in its folder, or asks", () => {
   const other = project("app", { repo: null, next: "x" });
   expect(startPrompt(other, "~/app")).toContain("`~/app`");
   expect(startPrompt(other, null)).toContain("ask me where it is");
+  expect(startPrompt(other, "~/app")).not.toContain("open a ready pull request");
+  expect(startPrompt(other, "~/app")).toContain("push nothing");
 });

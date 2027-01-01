@@ -150,7 +150,9 @@ class StatusStore {
 
   /** Someone tried the release and it works. */
   async works({ project, release }: ReadyItem): Promise<void> {
-    await this.save("ready", project, { triedVersion: release.version }, "board.works.done");
+    const patch = { triedVersion: release.version };
+    if (await this.save("ready", project, patch, "board.works.done"))
+      delete this.drafts[rowKey("ready", project.id)];
   }
 
   /** Someone tried the release and it does not: the words typed become the first thing to fix. */
@@ -201,6 +203,7 @@ class StatusStore {
   async start(shown: ProjectStatus): Promise<void> {
     await this.once("next", shown, async () => {
       await this.load();
+      if (this.failed) return field.say(t("board.failed"));
       const project = this.projects?.find((p) => p.id === shown.id);
       if (!project || !sameStep(project, shown)) return field.say(t("board.start.changed"));
       const move = field.find(project.id)?.moves.find((m) => m.id === project.nextMove?.id);
@@ -267,7 +270,7 @@ class StatusStore {
     done: Key,
     prompt: (local: string | null) => string,
   ): Promise<void> {
-    const step = project.nextMove?.id ?? project.next ?? "";
+    const step = `${project.nextMove?.id}:${project.next}`;
     const job = `${rowKey(group, project.id)}:${done}:${group === "next" ? step : ""}`;
     const show = () => void prs.run(job, project.id, prompt);
     const open = () => prs.sessionOf(job) !== null;

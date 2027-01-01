@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { PERSON_NAME } from "$lib/constants";
   import { dayMonth, isolate } from "$lib/format";
   import { t } from "$lib/i18n/index.svelte";
@@ -14,8 +14,12 @@
   /** The row whose box is open under it. */
   let opened = $state<string | null>(null);
 
-  // Steps change on other screens too.
-  onMount(() => void status.load());
+  // Read again when the board opens and whenever one of this person's projects changes, however
+  // it was changed: another screen, a paste, Claude's answer.
+  $effect(() => {
+    field.projects.forEach((view) => view);
+    untrack(() => void status.load());
+  });
 
   const close = () => (opened = null);
   const toggle = (key: string) => (opened = opened === key ? null : key);
@@ -126,6 +130,9 @@
         {#snippet wrong()}
           {@const draft = status.drafts[key]}
           {#if draft}
+            {#if draft.release.version !== item.release.version}
+              <p>{t("board.wrong.about", { v: draft.release.version })}</p>
+            {/if}
             <textarea
               aria-label={t("board.wrong.label")}
               placeholder={t("board.wrong.ph")}

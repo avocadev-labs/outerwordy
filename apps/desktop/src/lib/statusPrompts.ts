@@ -47,12 +47,15 @@ End with at most three short lines: what was closed, what stayed, then "Done: th
 function place(p: ProjectStatus, local: string | null): string {
   if (p.repo) return workspace(p.repo, local);
   return local
-    ? `Its folder on this Mac is \`${local}\`. If that is a git repo, work in a new worktree under its .claude/worktrees/, never in the main checkout. It is not one of our own GitHub repos, so push nothing before asking me.`
+    ? `Its folder on this Mac is \`${local}\`. If that is a git repo, work in a new worktree under its .claude/worktrees/, never in the main checkout.`
     : "I have no folder or GitHub repo of ours written for it: ask me where it is.";
 }
 
+const ASK = `Merge, close or delete nothing without asking me.`;
 /** How changed files reach the app: saved where the other person sees them, added only when asked. */
-const DELIVER = `If you changed files: run the repo's checks (its scripts/check.sh or the commands in its CLAUDE.md), commit on a new branch, push it and open a ready pull request, unless the repo's CLAUDE.md says to deliver another way. Then ask me one question: add it to the app now, or leave it. Merge, close or delete nothing without asking me.`;
+const DELIVER = `If you changed files: run the repo's checks (its scripts/check.sh or the commands in its CLAUDE.md), commit on a new branch, push it and open a ready pull request, unless the repo's CLAUDE.md says to deliver another way. Then ask me one question: add it to the app now, or leave it. ${ASK}`;
+/** The same where the repo may be someone else's: nothing leaves this Mac unasked. */
+const KEEP_LOCAL = `If you changed files: run its checks if it has any and commit on a new local branch. This is not one of our own GitHub repos: push nothing and open no pull request before I say so. ${ASK}`;
 
 /**
  * Do a project's next step.
@@ -65,7 +68,7 @@ export function startPrompt(p: ProjectStatus, local: string | null): string {
 
 ${PLAIN} Do this one step. If it needs me at the instrument or anywhere away from the screen, do not do it for me: guide me one short step at a time and wait for my answer.
 If files have to change: ${place(p, local)}
-${DELIVER}
+${p.repo ? DELIVER : KEEP_LOCAL}
 Tell me what changed and how to try it, and suggest the next step in one sentence.
 ${CLEANUP}
 ${FINISH}`;
