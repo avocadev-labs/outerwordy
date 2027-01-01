@@ -7,10 +7,34 @@
   import { inCategory, NO_CATEGORY, type CategoryPick } from "./category";
   import IdeaPanel from "./IdeaPanel.svelte";
   import Lane from "./Lane.svelte";
+  import StatusBoard from "./StatusBoard.svelte";
 
   /** The tool open above the lanes: an analysis of the apps here, or a new one from a chat. */
   let tool = $state<"analyze" | "idea" | null>(null);
   const toggle = (next: "analyze" | "idea") => (tool = tool === next ? null : next);
+
+  const LAYOUT_KEY = "ow.apps.layout";
+  const LAYOUTS = ["lanes", "status"] as const;
+  type Layout = (typeof LAYOUTS)[number];
+  /** How the apps are shown, remembered on this Mac. */
+  let layout = $state<Layout>(readLayout());
+
+  function readLayout(): Layout {
+    try {
+      return localStorage.getItem(LAYOUT_KEY) === "status" ? "status" : "lanes";
+    } catch {
+      return "lanes";
+    }
+  }
+
+  function show(next: Layout) {
+    layout = next;
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Without storage the choice lasts until the window closes.
+    }
+  }
 
   const PICK_KEY = "ow.apps.category";
   /** The category on screen, remembered on this Mac. */
@@ -50,6 +74,13 @@
       <h2><b>▶</b> {t("nav.field")}</h2>
       <p>{t("field.sub")}</p>
     </div>
+    <div class="seg" role="group" aria-label={t("layout.label")}>
+      {#each LAYOUTS as l (l)}
+        <button class:on={layout === l} aria-pressed={layout === l} onclick={() => show(l)}
+          >{t(`layout.${l}`)}</button
+        >
+      {/each}
+    </div>
     <button
       class="btn t sm"
       class:on={tool === "analyze"}
@@ -65,9 +96,15 @@
       onclick={() => toggle("idea")}>{t("idea.title")}</button
     >
   </div>
-  <CategoryBar projects={field.visible} picked={active} onpick={pick} />
+  {#if layout === "lanes"}
+    <CategoryBar projects={field.visible} picked={active} onpick={pick} />
+  {/if}
   {#if tool === "analyze"}<AnalyzePanel />{:else if tool === "idea"}<IdeaPanel />{/if}
-  {#each STAGES as stage (stage)}
-    <Lane {stage} projects={field.byStage(stage).filter((view) => inCategory(view, active))} />
-  {/each}
+  {#if layout === "status"}
+    <StatusBoard />
+  {:else}
+    {#each STAGES as stage (stage)}
+      <Lane {stage} projects={field.byStage(stage).filter((view) => inCategory(view, active))} />
+    {/each}
+  {/if}
 </section>

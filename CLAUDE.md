@@ -83,7 +83,9 @@ account, the plan's 5-hour and weekly limits and "what uses the most" (open sess
 a waiting session found by search can go to "Not today" (no alerts until tomorrow or until it
 works again, `stores/notToday.svelte.ts`). With no session open, the empty screen lists Claude's
 agents by section (Select, fold, "Show N more": `stores/rail.svelte.ts`). « or ⌘\ hides the rail. The top bar holds Sessions, Apps (category chips on top filter the lanes, from each project's free-text `category`; Analyze apps and Add idea
-from chat), Optimize Claude (the Coach) and Hatchery, the bell and New session; Review, Discover,
+from chat; the Lanes | Status switch swaps the lanes for three plain lists, Ready to try, Stuck and
+Next: rules in `status.ts`, releases in one GitHub request by `github::latest_releases`, approved
+look in `docs/design/status.html`), Optimize Claude (the Coach) and Hatchery, the bell and New session; Review, Discover,
 List and Settings are behind ≡. × on a session deletes it (stops a background agent too); "no
 for good" choices live in the config's `dismissed` list.
 The redesign and its evidence: `docs/DECISIONS.md` (2026-11-25) and

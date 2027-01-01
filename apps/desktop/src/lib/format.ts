@@ -24,6 +24,14 @@ export function shortDate(iso: string | undefined, lang: Lang): string {
   });
 }
 
+/** "29 December", with the year when it is not this one. */
+export function dayMonth(iso: string | undefined, now = new Date()): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year });
+}
+
 export function monthYear(iso: string | undefined, lang: Lang): string {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString(lang === "he" ? "he-IL" : "en-US", {

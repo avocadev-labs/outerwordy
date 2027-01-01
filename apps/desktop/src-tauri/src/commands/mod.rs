@@ -28,6 +28,7 @@ mod link;
 mod prs;
 mod selftest;
 mod sound;
+mod status;
 pub(crate) mod terminal;
 mod today;
 mod usage;
@@ -281,7 +282,8 @@ fn hostname() -> Option<String> {
 #[tauri::command(async)]
 fn refresh_github(state: State<AppState>) -> CmdResult<HashMap<String, Plan>> {
     let (projects, _) = store(&state).load_all().map_err(err)?;
-    let mut cache = Cache::load();
+    let cache = Cache::load();
+    let mut fetched = Vec::new();
     let mut out = HashMap::new();
     for p in projects.iter().filter(|p| !p.archived) {
         let repo = p.local_path.as_deref().and_then(repo::inspect);
@@ -290,11 +292,16 @@ fn refresh_github(state: State<AppState>) -> CmdResult<HashMap<String, Plan>> {
         let plan = match cache.get::<Plan>(&key, Duration::minutes(10)) {
             Some(plan) => plan,
             None => match github::plan(&slug) {
-                Some(plan) => { cache.put(&key, &plan); plan }
+                Some(plan) => { fetched.push((key, plan.clone())); plan }
                 None => continue,
             },
         };
         out.insert(p.id.clone(), plan);
+    }
+    // The calls above take minutes, and the status refresh writes the same file meanwhile.
+    let mut cache = Cache::load();
+    for (key, plan) in &fetched {
+        cache.put(key, plan);
     }
     cache.save();
     Ok(out)
@@ -487,5 +494,5 @@ fn update_apply() -> CmdResult<()> {
 }
 
 pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, claude_agents_restart_outdated, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, ask::conversation, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh, prs::prs_open, prs::pr_merge]
+    tauri::generate_handler![load_field, refresh_github, preview_all, apply, add_candidate, exclude_path, sync, continue_in_terminal, reveal, save_config, review, app_version, update_check, update_apply, claude_update_check, claude_update_apply, claude_agents_restart_outdated, terminal::term_list, terminal::term_start, terminal::agents_list, terminal::agent_open, terminal::agent_remove, terminal::agents_remove_ended, image::image_save, clipboard::clipboard_write, clipboard::clipboard_read, terminal::term_attach, terminal::term_write, terminal::term_resize, terminal::term_detach, terminal::term_end, terminal::term_reattach, terminal::notify, terminal::notes_read, terminal::term_unsaved, terminal::notes_write, coach::coach_scan, sound::play_sound, ask::ask, ask::digest, ask::last_answer, ask::conversation, selftest::selftest_wanted, selftest::selftest_report, usage::usage_read, usage::usage_refresh, prs::prs_open, prs::pr_merge, status::status_read, status::status_refresh]
 }

@@ -13,6 +13,7 @@ import type {
   Plan,
   PastePart,
   Project,
+  ProjectStatus,
   ReviewItem,
   SyncReport,
   Update,
@@ -48,6 +49,12 @@ export const refreshGithub = () =>
   native ? invoke<Record<string, Plan>>("refresh_github") : mock.refreshGithub();
 /** Each app's open, non-draft pull requests, by app id. Slow: one `gh` call per repo. */
 export const openPrs = () => (native ? invoke<OpenPrs>("prs_open") : mock.openPrs());
+/** Everyone's projects with their last known release and next step. Asks nothing of GitHub. */
+export const readStatus = () =>
+  native ? invoke<ProjectStatus[]>("status_read") : mock.readStatus();
+/** Asks GitHub for everyone's newest releases, for the next `readStatus`. False when it did not answer. */
+export const refreshStatus = () =>
+  native ? invoke<boolean>("status_refresh") : mock.refreshStatus();
 export const mergePr = (project: string, number: number, draft: boolean) =>
   native ? invoke<void>("pr_merge", { project, number, draft }) : mock.mergePr();
 export const addCandidate = (path: string) =>

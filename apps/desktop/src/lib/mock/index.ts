@@ -18,6 +18,7 @@ import type {
   Plan,
   Preview,
   Project,
+  ProjectStatus,
   ProjectView,
   ReviewItem,
   SyncReport,
@@ -87,7 +88,7 @@ function view(p: Project): ProjectView {
   };
 }
 
-const views = () => data.projects.filter((p) => !p.archived).map(view);
+const views = () => data.projects.filter((p) => !p.archived && p.id !== data.NOT_MINE).map(view);
 const allMoves = () => Object.values(data.moves).flat();
 
 function person(login: string): PersonDay {
@@ -137,10 +138,38 @@ export const openPrs = async (): Promise<OpenPrs> => ({
   byProject: data.openPrs,
   apps: {
     partgeist: { title: "Partgeist", domain: "software" },
+    [data.NOT_MINE]: { title: "InstantWaveTrim", domain: "music" },
     dorcula: { title: "Dorcula", domain: "music" },
   },
   failed: [{ project: "cymatik", repo: "avocadev-labs/cymatik", why: "HTTP 502: Bad Gateway" }],
 });
+/** Every sample project, the one the field leaves out too. */
+export const readStatus = async (): Promise<ProjectStatus[]> =>
+  data.projects
+    .filter((p) => !p.archived)
+    .map((p) => {
+      const open = (data.moves[p.id] ?? [])
+        .filter((m) => m.state !== "done")
+        .sort((a, b) => a.order - b.order);
+      const next = open.find((m) => m.state === "doing") ?? open[0];
+      return {
+        id: p.id,
+        title: p.title,
+        owner: p.owner,
+        collaborators: p.collaborators,
+        domain: p.domain,
+        repo: p.repo ?? null,
+        shelved: !!p.shelvedAt,
+        waitingOn: p.waitingOn ?? null,
+        next: next?.text ?? p.next ?? null,
+        nextMove: next ? { id: next.id, kind: next.kind, by: next.by ?? null } : null,
+        firstOpenMove: open[0]?.id ?? null,
+        triedVersion: p.triedVersion ?? null,
+        parkedPrs: p.parkedPrs ?? [],
+        release: data.releases[p.id] ?? null,
+      };
+    });
+export const refreshStatus = async (): Promise<boolean> => true;
 export const mergePr = async (): Promise<void> => {};
 export const reveal = async (): Promise<void> => {};
 export const excludePath = async (path: string): Promise<Config> => {

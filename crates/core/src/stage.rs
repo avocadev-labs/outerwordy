@@ -85,6 +85,8 @@ mod tests {
             waiting_since: None,
             shelved_at: None,
             pinned: false,
+            tried_version: None,
+            parked_prs: vec![],
             archived: false,
             description: None,
             decisions: vec![],

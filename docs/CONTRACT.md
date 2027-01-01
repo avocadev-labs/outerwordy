@@ -29,10 +29,11 @@ One envelope for ChatGPT, Claude and the `ow` CLI. Paste it in the app (⌘V) or
 
 - `op`: `upsert` or `archive` (drop from every screen, keep in history).
 - `category`: optional free text, the group the project sits in on the Apps screen ("Elektron", "Web"). `null` clears it.
+- `triedVersion`: the release someone confirmed with "It works" on the Status layout; that version stops being listed. `parkedPrs`: pull request numbers left for later with "Park it for later"; new numbers are added to the list, never replace it. Both are written by the app.
 - `domain`: software | music | electronics | web | hardware | design | learning. Decides the creature's species and colour.
 - `stage` may be sent as a hint: `now` sets `workedAt` to now and clears the block; `blocked` needs `waitingOn`; `ideas` clears block and pin; `shelf` sets `shelvedAt` to today. It is never stored.
 - `op`: `upsert` merges, `archive` drops, `replace` stores the record exactly as given (the raw editor).
-- Merge rules: scalars replace, `null` clears; `tags` and `resources` union by value (`links` is accepted as an alias); `decisions` append, duplicates by date and text ignored; unknown fields are kept.
+- Merge rules: scalars replace, `null` clears; `tags`, `resources` and `parkedPrs` union by value (`links` is accepted as an alias); `decisions` append, duplicates by date and text ignored; unknown fields are kept.
 - An unknown `id` creates a project only when `title` and `domain` are present.
 - `localPath` is this machine's folder for the project. It is never written to the shared record; `repo` is what tells another machine which clone is the project's.
 - `id` is a lowercase slug and seeds the creature, so renaming `title` never changes the picture.

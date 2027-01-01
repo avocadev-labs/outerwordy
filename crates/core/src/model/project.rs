@@ -99,6 +99,12 @@ pub struct Project {
     /// Keeps the project in Now regardless of recent work.
     #[serde(default)]
     pub pinned: bool,
+    /// The released version someone tried and answered for, good or bad, on the Status view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried_version: Option<String>,
+    /// Open pull requests parked for later, so the Status view stops calling them stuck.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parked_prs: Vec<u32>,
     /// Dropped. Hidden from every screen, kept in git history.
     #[serde(default)]
     pub archived: bool,

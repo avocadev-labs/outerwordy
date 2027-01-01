@@ -13,6 +13,20 @@ fn updated_at(obj: &Map<String, Value>) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(obj.get("updatedAt")?.as_str()?).ok().map(|d| d.with_timezone(&Utc))
 }
 
+/// Lists that only ever grow: both sides' additions are kept.
+const GROWING: [&str; 1] = ["parkedPrs"];
+
+/// Everything in `upstream`, then what only `local` has. `None` unless both are lists.
+fn both(upstream: Option<&Value>, local: Option<&Value>) -> Option<Value> {
+    let mut all = upstream?.as_array()?.clone();
+    for item in local?.as_array()? {
+        if !all.contains(item) {
+            all.push(item.clone());
+        }
+    }
+    Some(Value::Array(all))
+}
+
 /// Field by field: a field this Mac changed keeps its local value, every other field takes
 /// what came from upstream.
 fn three_way(base: &Map<String, Value>, upstream: &Map<String, Value>, local: &Map<String, Value>) -> Map<String, Value> {
@@ -20,6 +34,12 @@ fn three_way(base: &Map<String, Value>, upstream: &Map<String, Value>, local: &M
     for key in base.keys().chain(local.keys()) {
         if local.get(key) == base.get(key) {
             continue;
+        }
+        if GROWING.contains(&key.as_str()) {
+            if let Some(all) = both(upstream.get(key), local.get(key)) {
+                out.insert(key.clone(), all);
+                continue;
+            }
         }
         match local.get(key) {
             Some(v) => out.insert(key.clone(), v.clone()),
@@ -65,6 +85,15 @@ mod tests {
         let local = r#"{"id":"p","title":"P","next":"b"}"#;
         let merged = json(&resolve(Some(base), Some(upstream), Some(local)).unwrap());
         assert_eq!(merged, json(r#"{"id":"p","title":"P renamed","next":"b"}"#), "their rename, my next, my removal of tags");
+    }
+
+    #[test]
+    fn changes_parked_on_two_macs_are_all_kept() {
+        let base = r#"{"id":"p","parkedPrs":[1]}"#;
+        let upstream = r#"{"id":"p","parkedPrs":[1,2]}"#;
+        let local = r#"{"id":"p","parkedPrs":[1,3]}"#;
+        let merged = json(&resolve(Some(base), Some(upstream), Some(local)).unwrap());
+        assert_eq!(merged, json(r#"{"id":"p","parkedPrs":[1,2,3]}"#));
     }
 
     #[test]

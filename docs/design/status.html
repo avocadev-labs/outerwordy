@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outerwordy Status View</title>
+<meta name="claude:search" content="Mock-up of a plain-words status view for the Outerwordy Apps screen: ready to try, stuck, next.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0a0d20;--surface:#121735;--panel2:#182049;--fg:#e9ecff;--fg2:#b4bbe6;--fg3:#8891cc;--line:rgba(150,170,255,.14);--line2:rgba(150,170,255,.3);--cyan:#4fe3ff;--green:#5cffb0;--amber:#ffd166;--sky:#7fb2ff;--violet:#a292ff;--on:#0a0d20;color-scheme:dark}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#eef1fb;--surface:#fff;--panel2:#e3e8f8;--fg:#141a3a;--fg2:#3c4677;--fg3:#59639a;--line:rgba(30,45,110,.14);--line2:rgba(30,45,110,.32);--cyan:#087a9e;--green:#0b7d54;--amber:#8f6300;--sky:#2b5fc0;--violet:#5b45d6;--on:#fff;color-scheme:light}}
+:root[data-theme=light]{--bg:#eef1fb;--surface:#fff;--panel2:#e3e8f8;--fg:#141a3a;--fg2:#3c4677;--fg3:#59639a;--line:rgba(30,45,110,.14);--line2:rgba(30,45,110,.32);--cyan:#087a9e;--green:#0b7d54;--amber:#8f6300;--sky:#2b5fc0;--violet:#5b45d6;--on:#fff;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 15px/1.5 "Chakra Petch",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding-inline:20px;padding-block:24px 56px}
+button{font:inherit;cursor:pointer;border:0;border-radius:4px}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.seg{display:inline-flex;background:var(--panel2);border-radius:6px;padding:3px}
+.seg button{background:none;color:var(--fg2);padding:6px 14px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:0 0 0 1px var(--line2)}
+.app{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px}
+h1{font:400 22px/1.2 Silkscreen,monospace;margin:0}
+h2{font:400 15px/1.3 Silkscreen,monospace;color:var(--c);margin:0;display:flex;gap:10px;align-items:baseline}
+h2+p{margin:2px 0 8px;color:var(--fg3);font-size:14px}
+section.g{margin-top:28px}
+.row{display:grid;grid-template-columns:190px 1fr auto;gap:4px 18px;align-items:center;padding-block:13px;border-top:1px solid var(--line)}
+.name{font-weight:600;overflow-wrap:anywhere}
+.meta{font-size:13px;color:var(--fg3)}
+.say{min-width:0;text-wrap:pretty}
+.say .none{color:var(--fg3)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.b{padding:7px 12px;font-size:13.5px;font-weight:600;background:none;color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
+.b.main{background:var(--c);color:var(--on);box-shadow:none}
+.b:hover{filter:brightness(1.12)}
+.drawer{grid-column:1/-1;background:var(--panel2);border-radius:6px;padding:14px;margin-top:8px}
+.drawer p{margin:0 0 10px}
+textarea{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line2);border-radius:4px;padding:9px;min-height:64px;resize:vertical;margin-bottom:10px}
+.done{color:var(--green)}
+.empty{color:var(--fg3);border-top:1px solid var(--line);padding-block:13px;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:10px}
+.tile{border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--bg)}
+.tile p{margin:4px 0 0;font-size:13px;color:var(--fg3)}
+.notes{margin-top:28px;color:var(--fg2);max-width:68ch}
+.notes h3{color:var(--fg);margin:0 0 6px;font-size:16px}
+.notes ul{padding-inline-start:20px;margin:0}.notes li{margin-bottom:6px}
+[hidden]{display:none!important}
+@media (max-width:720px){.app{padding:16px}.row{grid-template-columns:1fr}.acts{justify-content:flex-start;margin-top:6px}}
+</style>
+</head>
+<body>
+<main>
+
+<div class="app" id="new">
+  <div class="head"><h1>Apps</h1>
+    <div class="seg" role="group" aria-label="Layout"><button id="toLanes" aria-pressed="false">Lanes</button><button aria-pressed="true">Status</button></div>
+  </div>
+  <div class="seg" role="group" aria-label="Whose projects" id="who"><button data-w="all" aria-pressed="true">Both</button><button data-w="Alina" aria-pressed="false">Alina</button><button data-w="Dor" aria-pressed="false">Dor</button></div>
+  <div id="groups"></div>
+</div>
+
+<div class="notes">
+<h3>What changes</h3>
+<ul>
+<li>The Apps screen gets a second layout, Status. The lanes you have now stay as they are.</li>
+<li>Each finished change comes with one plain sentence about what is new. Today the release notes are code names, so the sentences above are my reading of them.</li>
+<li>“Something’s wrong” saves your words as the first thing to fix in that project.</li>
+<li>Stuck means finished work has waited 7 days or more for a decision.</li>
+<li>When nobody wrote a sentence or a next step, the screen says so.</li>
+</ul>
+</div>
+</main>
+<script>
+const D={
+ready:{c:'green',t:'Ready to try',s:'New versions nobody has confirmed yet',e:'Nothing new to try.',rows:[
+['avocado-dj','Dor','0.2.86, 1 January','Drag the beat grid to line it up with the music.'],
+['chimera','Alina','0.1.3, 29 December','Record live while you play.'],
+['USBInstrumentMonitor','Dor','38.0.0, 29 December','Left-click the Rytm icon to open its panel, or the Octatrack icon to open the remote.'],
+['AvocadoAudioRouter','Dor','0.1.26, 28 December','Move and resize the instrument groups in the full mixer.'],
+['AvocadoSync','Dor','1.1.1, 26 December','']]},
+stuck:{c:'amber',t:'Stuck',s:'Waiting for one of you to decide',e:'Nothing is stuck.',rows:[
+['InstantWaveTrim','Dor','Since 12 December','5 finished changes were never added to the app, including the Analog Rytm export.'],
+['SyntrxCompanion','Dor','Since 12 December','4 finished changes were never added, including seven bug fixes.'],
+['kitsmith','Alina','Since 13 September','Hearing the Rytm through the computer is finished but was never added.'],
+['livewise','Alina','Since 21 November','The first version is finished but was never added to the main copy.']]},
+next:{c:'cyan',t:'Next',s:'The next step for each project',e:'No next steps.',rows:[
+['chimera','Alina','Needs the instrument','Play it on the RME, then polish.'],
+['DfamCompanion','Dor','Needs the instrument','Press RUN with D-THING on and check that the DFAM follows the clock.'],
+['AvoBop','Dor','Needs the instrument','Play the capture steps on the BopPad and note what happens.'],
+['dorcula-kits','Dor','Needs the instrument','Listen to the 21 kits on the Deluge and note what sounds wrong.'],
+['kitsmith','Alina','','']]}};
+const A={ready:[['It works','ok',1],['Something’s wrong','bad']],stuck:[['Decide','decide',1]],next:[['Start','start',1]]};
+let who='all';const G=document.getElementById('groups');
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const btn=(x,f,m)=>{const b=el('button','b'+(m?' main':''),x);b.onclick=f;return b};
+function drawer(row,fill){row.querySelector('.drawer')?.remove();const d=el('div','drawer');fill(d);row.append(d)}
+function say(row,text){row.querySelector('.drawer')?.remove();const a=row.querySelector('.acts');a.replaceChildren(el('span','done',text))}
+function act(k,row,r){
+ if(k==='ok')say(row,'Confirmed');
+ if(k==='bad')drawer(row,d=>{const t=el('textarea');t.placeholder='What did you do, and what happened?';t.setAttribute('aria-label','What went wrong');d.append(t,btn('Save',()=>{if(t.value.trim())say(row,'Saved as the first thing to fix');else t.focus()},1));t.focus()});
+ if(k==='decide')drawer(row,d=>{d.append(el('p','','What should happen to '+r[0]+'?'));const a=el('div','acts');a.style.justifyContent='flex-start';a.append(btn('Finish it',()=>say(row,'Claude will finish it'),1),btn('Park it for later',()=>say(row,'Parked')),btn('Drop it',()=>say(row,'Claude will ask before deleting')));d.append(a)});
+ if(k==='start')say(row,'Opening a session');
+}
+function draw(){G.replaceChildren();for(const k in D){const g=D[k],rows=g.rows.filter(r=>who==='all'||r[1]===who);
+ const s=el('section','g');s.style.setProperty('--c','var(--'+g.c+')');s.append(el('h2','',g.t),el('p','',g.s));
+ if(!rows.length)s.append(el('p','empty',g.e));
+ for(const r of rows){const o=el('div','row'),n=el('div');n.append(el('div','name',r[0]),el('div','meta',r[1]+(k==='ready'?', '+r[2].split(', ')[1]:'')));
+  const m=el('div','say');m.append(r[3]?el('div','',r[3]):el('div','none',k==='ready'?'Nobody wrote what is new.':'No next step written.'));
+  const sub=k==='ready'?'Version '+r[2].split(',')[0]:r[2];if(sub)m.append(el('div','meta',sub));
+  const a=el('div','acts');for(const [x,f,p] of (r[3]||k!=='next'?A[k]:[['Plan it','start',1]]))a.append(btn(x,()=>act(f,o,r),p));
+  o.append(n,m,a);s.append(o)}
+ G.append(s)}}
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{who=b.dataset.w;document.querySelectorAll('[data-w]').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()});
+draw();
+</script>
+</body>
+</html>

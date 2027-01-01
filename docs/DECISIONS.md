@@ -206,3 +206,12 @@ install outerwordy --restart`; Outerwordy no longer downloads or swaps its own b
 When GitHub's API is rate-limited the tag fallback still shows the button without checking the
 manifest: old tags are never newer than the running app, so only a release still being
 published can slip through, and then avosync's error shows in the usual toast.
+
+## 2027-01-01 — Status layout on the Apps screen
+
+Alina approved it next to the lanes, which stay as they are (`docs/design/status.html`). It answers
+what both people kept asking in chat: what is new to try, what is stuck, what comes next. "What is
+new" is the sentence in the release notes, so a merge message should say it in plain words. The
+Alina/Dor filter goes by owner only: a project owned by the organisation shows under Both.
+Reading what is on this Mac (`status_read`) is separate from asking GitHub (`status_refresh`), so the
+layout can read again after every save, sync and focus without waiting for the network.

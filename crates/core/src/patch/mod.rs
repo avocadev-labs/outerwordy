@@ -110,7 +110,7 @@ pub fn preview_envelope(existing: Option<&Project>, env: &Envelope, actor: &str,
         match k.as_str() {
             "stage" => apply_stage(&mut after, v)?,
             "links" => union(&mut after, "resources", v),
-            "tags" | "resources" if env.op != Op::Replace => union(&mut after, k, v),
+            "tags" | "resources" | "parkedPrs" if env.op != Op::Replace => union(&mut after, k, v),
             "decisions" => append_decisions(&mut after, v),
             // Moves and notes live in their own files; `write::plan_write` routes them there.
             "moves" | "notes" => {}
@@ -274,6 +274,14 @@ mod tests {
         assert!(pv.changes.iter().any(|c| c.field == "waitingOn" && c.after.is_none()));
         let again = apply_envelope(Some(&pv.project), &e2, "alina", "paste").unwrap();
         assert_eq!(again.decisions.len(), 1, "duplicate decision ignored");
+    }
+
+    #[test]
+    fn parking_adds_to_what_the_other_person_parked() {
+        let e = env(r#"{"schema":"outerwordy/v1","op":"upsert","project":{"id":"p","title":"P","domain":"web","parkedPrs":[3]}}"#);
+        let theirs = apply_envelope(None, &e, "dor", "app").unwrap();
+        let mine = env(r#"{"schema":"outerwordy/v1","op":"upsert","project":{"id":"p","parkedPrs":[3,7]}}"#);
+        assert_eq!(apply_envelope(Some(&theirs), &mine, "alina", "app").unwrap().parked_prs, vec![3, 7]);
     }
 
     #[test]

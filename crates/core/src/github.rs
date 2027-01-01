@@ -1,8 +1,10 @@
 //! GitHub through the `gh` CLI, which is already signed in on each machine. No token handling
 //! here: if `gh auth status` fails, everything returns `None` and the app says so.
 
+use std::collections::HashMap;
 use std::process::Command;
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::model::Plan;
@@ -57,6 +59,77 @@ fn plan_from(counts: &str) -> Option<Plan> {
 pub fn plan(slug: &str) -> Option<Plan> {
     let (owner, name) = slug.split_once('/')?;
     plan_from(&gh(&["api", "graphql", "-f", &format!("query={PLAN_QUERY}"), "-f", &format!("owner={owner}"), "-f", &format!("name={name}"), "--jq", PLAN_COUNTS])?)
+}
+
+/// The newest release of a repo, as the Status view shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Release {
+    /// The tag without its leading `v`.
+    pub version: String,
+    pub published_at: DateTime<Utc>,
+    /// One plain sentence about what is new, when whoever landed the change wrote one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new: Option<String>,
+}
+
+/// The sentence in a release's notes, or `None` when they only name branches. Avocado Sync writes
+/// the notes from merge subjects, so a sentence is what follows `Merge <branch>: `.
+fn whats_new(notes: &str) -> Option<String> {
+    notes.lines().find_map(|line| {
+        let line = line.trim().trim_start_matches(['-', '*']).trim();
+        let said = match line.strip_prefix("Merge ") {
+            Some(rest) => rest.split_once(": ").filter(|(branch, _)| !branch.contains(' '))?.1,
+            None => line,
+        };
+        let said = said.trim();
+        let sentence = said.contains(' ') && !said.starts_with('#') && !said.contains("://");
+        sentence.then(|| said.to_owned())
+    })
+}
+
+/// A GraphQL query naming each repo `r<index>`. Slugs that are not plain `owner/name` are left
+/// out, since they are written into the query.
+fn releases_query(slugs: &[String]) -> String {
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+    let repos: String = slugs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, slug)| slug.split_once('/').map(|(owner, name)| (i, owner, name)))
+        .filter(|(_, owner, name)| plain(owner) && plain(name))
+        .map(|(i, owner, name)| {
+            format!("r{i}: repository(owner: \"{owner}\", name: \"{name}\") {{ latestRelease {{ tagName publishedAt description }} }} ")
+        })
+        .collect();
+    format!("query {{ {repos}}}")
+}
+
+/// The releases in GitHub's answer, by repo. A repo with none, or that this account cannot see,
+/// is left out. `None` when the answer holds no data at all.
+fn releases_from(json: &str, slugs: &[String]) -> Option<HashMap<String, Release>> {
+    let answer: serde_json::Value = serde_json::from_str(json).ok()?;
+    let data = answer.get("data")?.as_object()?;
+    let release = |i: usize| {
+        let latest = data.get(&format!("r{i}"))?.get("latestRelease")?;
+        let text = |key: &str| latest.get(key)?.as_str();
+        Some(Release {
+            version: text("tagName")?.trim_start_matches('v').to_owned(),
+            published_at: text("publishedAt")?.parse().ok()?,
+            whats_new: text("description").and_then(whats_new),
+        })
+    };
+    Some(slugs.iter().enumerate().filter_map(|(i, slug)| Some((slug.clone(), release(i)?))).collect())
+}
+
+/// The newest release of every repo in `slugs`, in one request however many there are.
+/// `None` when GitHub could not be asked.
+pub fn latest_releases(slugs: &[String]) -> Option<HashMap<String, Release>> {
+    if slugs.is_empty() {
+        return Some(HashMap::new());
+    }
+    // `gh` fails when one repo is out of reach, yet still prints what it got for the others.
+    let out = Command::new("gh").args(["api", "graphql", "-f", &format!("query={}", releases_query(slugs))]).output().ok()?;
+    releases_from(&String::from_utf8_lossy(&out.stdout), slugs)
 }
 
 /// Where an open pull request stands, as the rail colours it. Only an approved one without
@@ -321,6 +394,41 @@ pub fn merge_pr(slug: &str, number: u32, draft: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_new_is_the_sentence_after_the_branch_or_nothing() {
+        let said = |notes: &str| whats_new(notes);
+        assert_eq!(said("- Merge header-follows-shown: the header follows the conversation").as_deref(), Some("the header follows the conversation"));
+        assert_eq!(said("- Merge feat/grid: Drag the grid: it snaps").as_deref(), Some("Drag the grid: it snaps"));
+        assert_eq!(said("Left-click the Rytm icon to open its panel.").as_deref(), Some("Left-click the Rytm icon to open its panel."));
+        for codes in ["- Merge branch 'docs/s5-handover' into HEAD", "- Merge r7-3b-live-recording", "- Merge worktree-x into main", "## What's Changed", "", "**Full Changelog**: https://github.com/a/b/compare/v1...v2"] {
+            assert_eq!(said(codes), None, "{codes}");
+        }
+    }
+
+    #[test]
+    fn a_sentence_after_a_line_of_codes_is_still_found() {
+        assert_eq!(whats_new("- Merge r7-3b\n- Merge undo: Undo works on the grid").as_deref(), Some("Undo works on the grid"));
+    }
+
+    #[test]
+    fn releases_are_read_per_repo_and_missing_ones_left_out() {
+        let slugs: Vec<String> = ["a/one", "a/none", "a/hidden"].map(String::from).to_vec();
+        let json = r#"{"data":{"r0":{"latestRelease":{"tagName":"v1.2.0","publishedAt":"2026-12-29T10:00:00Z","description":"- Merge x: It records now"}},
+            "r1":{"latestRelease":null},"r2":null},"errors":[{"message":"no access"}]}"#;
+        let found = releases_from(json, &slugs).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found["a/one"].version, "1.2.0");
+        assert_eq!(found["a/one"].whats_new.as_deref(), Some("It records now"));
+        assert_eq!(releases_from("", &slugs), None);
+    }
+
+    #[test]
+    fn a_slug_cannot_break_out_of_the_query() {
+        let query = releases_query(&["a/ok".into(), "a/b\") { id } x: viewer { login } #".into(), "noslash".into()]);
+        assert!(query.contains("r0: repository(owner: \"a\", name: \"ok\")"));
+        assert!(!query.contains("viewer") && !query.contains("r2"));
+    }
 
     fn pr(draft: bool, mergeable: &str, reviews: &[&str], requested: usize) -> String {
         let reviews: Vec<String> = reviews.iter().map(|s| format!("{{\"state\":\"{s}\"}}")).collect();

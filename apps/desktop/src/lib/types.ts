@@ -84,6 +84,34 @@ export interface OpenPr {
   branch: string;
 }
 
+/** A repo's newest release (`github::Release`). */
+export interface Release {
+  version: string;
+  publishedAt: string;
+  /** One plain sentence, when whoever landed the change wrote one. */
+  whatsNew?: string;
+}
+
+/** One project on the Status layout, whoever owns it (`commands::status::ProjectStatus`). */
+export interface ProjectStatus {
+  id: string;
+  title: string;
+  owner: string;
+  collaborators: string[];
+  domain: Domain;
+  /** `owner/name`, for the team's own repos only. */
+  repo: string | null;
+  shelved: boolean;
+  waitingOn: string | null;
+  next: string | null;
+  /** The move the next step comes from, when it has one, and who is on it. */
+  nextMove: { id: string; kind: MoveKind; by: string | null } | null;
+  firstOpenMove: string | null;
+  triedVersion: string | null;
+  parkedPrs: number[];
+  release: Release | null;
+}
+
 export interface RepoInfo {
   path: string;
   branch?: string;
@@ -135,6 +163,10 @@ export interface Project {
   shelvedAt?: string;
   pinned: boolean;
   archived: boolean;
+  /** The released version someone answered for on the Status layout, good or bad. */
+  triedVersion?: string;
+  /** Open pull requests parked for later. */
+  parkedPrs?: number[];
   decisions: Decision[];
   repo?: string;
   localPath?: string;
