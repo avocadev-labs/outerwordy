@@ -18,7 +18,7 @@
     actions: Snippet;
     /** What opens under the row, over its full width. */
     drawer?: Snippet;
-    /** Escape was pressed while the drawer is open. */
+    /** The open drawer is done with: Escape was pressed, or the row was answered. */
     onclose?: () => void;
   }
   let { project, when, text, missing, meta, said, actions, drawer, onclose }: Props = $props();
@@ -47,8 +47,12 @@
     };
   }
 
-  /** The pressed button is gone: the keyboard goes on from the answer that replaced it. */
+  /**
+   * The pressed button is gone: the keyboard goes on from the answer that replaced it. The drawer
+   * is answered too, and must not be open when the row next has buttons.
+   */
   const land = (node: HTMLElement) => {
+    if (drawer) onclose?.();
     if (acted) node.focus();
   };
 </script>

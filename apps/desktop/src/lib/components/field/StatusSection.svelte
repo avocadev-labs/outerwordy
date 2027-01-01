@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { STATUS_ROWS } from "$lib/constants";
   import { t } from "$lib/i18n/index.svelte";
 
@@ -21,9 +21,17 @@
   let all = $state(false);
   const shown = $derived(all ? items : items.slice(0, STATUS_ROWS));
   const hidden = $derived(items.length - shown.length);
+  let section: HTMLElement;
+
+  /** Shows every row; the button goes, so the keyboard goes on from the first new row. */
+  async function more() {
+    all = true;
+    await tick();
+    section.querySelectorAll(".line")[STATUS_ROWS]?.querySelector("button")?.focus();
+  }
 </script>
 
-<section style="--c:var(--{color})">
+<section bind:this={section} style="--c:var(--{color})">
   <h3>{title}</h3>
   <p>{sub}</p>
   {#each shown as item (keyOf(item))}
@@ -38,7 +46,7 @@
     </p>
   {/if}
   {#if hidden > 0}
-    <button class="btn quiet" onclick={() => (all = true)}>{t("board.more", { n: hidden })}</button>
+    <button class="btn quiet" onclick={more}>{t("board.more", { n: hidden })}</button>
   {/if}
 </section>
 

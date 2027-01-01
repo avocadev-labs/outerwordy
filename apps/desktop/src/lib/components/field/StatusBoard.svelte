@@ -29,11 +29,6 @@
     toggle(rowKey("ready", item.project.id));
   }
 
-  async function saveProblem(item: ReadyItem) {
-    // A failed save leaves the words in the box.
-    if ((await status.wrong(item.project)) && opened === rowKey("ready", item.project.id)) close();
-  }
-
   const readyNote = $derived(
     status.releases === "failed"
       ? t("board.ready.offline")
@@ -60,6 +55,8 @@
       : t("board.stuck.many", { n: prs.length, what });
   };
   const nextMeta = (p: ProjectStatus) => {
+    const who = status.takenBy(p);
+    if (who) return t("move.takenBy", { who });
     if (p.waitingOn) return t("board.next.waiting", { w: isolate(p.waitingOn) });
     return needsHands(p) ? t("board.next.hands") : "";
   };
@@ -116,12 +113,12 @@
           {#snippet actions()}
             <button
               class="btn sm main"
-              disabled={status.busy[key]}
+              disabled={key in status.busy}
               onclick={() => status.works(item)}>{t("board.works")}</button
             >
             <button
               class="btn ghost sm"
-              disabled={status.busy[key]}
+              disabled={key in status.busy}
               aria-expanded={opened === key}
               onclick={() => toggleWrong(item)}>{t("board.wrong")}</button
             >
@@ -142,8 +139,8 @@
             ></textarea>
             <button
               class="btn sm main"
-              disabled={!draft.text.trim() || status.busy[key]}
-              onclick={() => saveProblem(item)}>{t("board.wrong.save")}</button
+              disabled={!draft.text.trim() || key in status.busy}
+              onclick={() => status.wrong(item.project)}>{t("board.wrong.save")}</button
             >
           {/if}
         {/snippet}
@@ -182,17 +179,17 @@
           <div class="row">
             <button
               class="btn sm main"
-              disabled={status.busy[key]}
+              disabled={key in status.busy}
               onclick={() => status.finish(item)}>{t("board.finish")}</button
             >
             <button
               class="btn ghost sm"
-              disabled={status.busy[key]}
+              disabled={key in status.busy}
               onclick={() => status.park(item)}>{t("board.park")}</button
             >
             <button
               class="btn ghost sm"
-              disabled={status.busy[key]}
+              disabled={key in status.busy}
               onclick={() => status.drop(item)}>{t("board.drop")}</button
             >
           </div>
@@ -219,7 +216,7 @@
           {#snippet actions()}
             <button
               class="btn sm main"
-              disabled={status.busy[rowKey("next", project.id)]}
+              disabled={rowKey("next", project.id) in status.busy}
               onclick={() => status.start(project)}
               >{t(project.next ? "board.start" : "board.plan")}</button
             >

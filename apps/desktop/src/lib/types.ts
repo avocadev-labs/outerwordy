@@ -104,8 +104,8 @@ export interface ProjectStatus {
   shelved: boolean;
   waitingOn: string | null;
   next: string | null;
-  /** The move the next step comes from, when it has one. */
-  nextMove: { id: string; kind: MoveKind } | null;
+  /** The move the next step comes from, when it has one, and who is on it. */
+  nextMove: { id: string; kind: MoveKind; by: string | null } | null;
   firstOpenMove: string | null;
   triedVersion: string | null;
   parkedPrs: number[];

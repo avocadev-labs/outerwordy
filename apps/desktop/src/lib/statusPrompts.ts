@@ -61,11 +61,19 @@ const KEEP_LOCAL = `If you changed files: run its checks if it has any and commi
  * Do a project's next step.
  * @param p the project, with `next` written
  * @param local the app's folder on this Mac, or `null` when it has none
+ * @param other who else is already on this step, or `null`
  * @returns the message the session starts with
  */
-export function startPrompt(p: ProjectStatus, local: string | null): string {
+export function startPrompt(
+  p: ProjectStatus,
+  local: string | null,
+  other: string | null = null,
+): string {
+  const taken = other
+    ? `\n${other} already started this step. Before doing anything, look for their open branches and pull requests, tell me what is there, and ask me whether to go on from it.\n`
+    : "";
   return `The next step for ${p.title} is: ${p.next}
-
+${taken}
 ${PLAIN} Do this one step. If it needs me at the instrument or anywhere away from the screen, do not do it for me: guide me one short step at a time and wait for my answer.
 If files have to change: ${place(p, local)}
 ${p.repo ? DELIVER : KEEP_LOCAL}

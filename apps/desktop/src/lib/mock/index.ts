@@ -162,7 +162,7 @@ export const readStatus = async (): Promise<ProjectStatus[]> =>
         shelved: !!p.shelvedAt,
         waitingOn: p.waitingOn ?? null,
         next: next?.text ?? p.next ?? null,
-        nextMove: next ? { id: next.id, kind: next.kind } : null,
+        nextMove: next ? { id: next.id, kind: next.kind, by: next.by ?? null } : null,
         firstOpenMove: open[0]?.id ?? null,
         triedVersion: p.triedVersion ?? null,
         parkedPrs: p.parkedPrs ?? [],

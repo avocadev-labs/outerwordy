@@ -127,7 +127,7 @@ test("next steps leave shelved projects out and put unwritten ones last", () => 
 });
 
 test("only a person's own step on an instrument needs the instrument", () => {
-  const own = { nextMove: { id: "m", kind: "own" as const } };
+  const own = { nextMove: { id: "m", kind: "own" as const, by: null } };
   expect(needsHands(project("a", { ...own, domain: "music" }))).toBe(true);
   expect(needsHands(project("a", { ...own, domain: "web" }))).toBe(false);
   expect(needsHands(project("a", { domain: "music" }))).toBe(false);
@@ -307,6 +307,32 @@ test("finish and drop pressed together open one session", async () => {
   await Promise.all([status.finish(item), status.drop(item)]);
   expect(core.prompts).toHaveLength(1);
   expect(said("stuck", "app")).toBe("Claude will finish it");
+});
+
+test("a row stays in place while its answer is saved", async () => {
+  core.projects = [released("app", "1.2", 1)];
+  await status.load();
+  const answering = status.works(status.ready[0]!);
+  // The patch reaches the field, and the board reads again, before the answer is written.
+  status.projects = [released("app", "1.2", 1, { triedVersion: "1.2" })];
+  expect(status.ready).toHaveLength(1);
+  await answering;
+  expect(said("ready", "app")).toBe("Confirmed");
+  expect(status.ready).toHaveLength(1);
+});
+
+test("a step the other person is on says so, and a session looks at their work first", async () => {
+  const step = { id: "m", kind: "claude" as const };
+  core.projects = [project("app", { next: "Record", nextMove: { ...step, by: null } })];
+  await status.load();
+  const shown = status.next[0]!;
+  expect(status.takenBy(shown)).toBeNull();
+  core.projects = [project("app", { next: "Record", nextMove: { ...step, by: "dorefraim-dev" } })];
+  await status.start(shown);
+  expect(core.prompts).toEqual([]);
+  expect(status.takenBy(status.next[0]!)).toBe("Dor");
+  await status.start(status.next[0]!);
+  expect(core.prompts[0]!.prompt).toContain("Dor already started this step");
 });
 
 test("GitHub out of reach is told apart from nothing new", async () => {

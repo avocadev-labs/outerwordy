@@ -49,8 +49,11 @@ class StatusStore {
   failed = $state(false);
   /** Whether GitHub has said what the newest releases are. */
   releases = $state<"asking" | "read" | "failed">("asking");
-  /** Rows being saved or starting a session: their buttons wait. */
-  busy = $state<Record<string, boolean>>({});
+  /**
+   * Rows being saved or starting a session, as they were when that began: their buttons wait, and
+   * the row stays although what is saved already takes it out of its group.
+   */
+  busy = $state.raw<Record<string, ProjectStatus>>({});
   /** What is being typed, by row, so closing a box or leaving the screen loses nothing. */
   drafts = $state<Record<string, Draft>>({});
   private answers = $state.raw<Record<string, StoredAnswer>>({});
@@ -74,11 +77,11 @@ class StatusStore {
     return this.who === "all" ? all : all.filter((p) => p.owner === this.who);
   }
 
-  /** The visible projects, those answered in `group` as they were then. */
+  /** The visible projects, those answered or being answered in `group` as they were then. */
   private held(group: StatusGroup): ProjectStatus[] {
     return this.visible.map((p) => {
       const key = rowKey(group, p.id);
-      return this.said(group, p) ? this.answers[key]!.project : p;
+      return this.busy[key] ?? (this.said(group, p) ? this.answers[key]!.project : p);
     });
   }
 
@@ -92,6 +95,12 @@ class StatusStore {
 
   get next(): ProjectStatus[] {
     return nextSteps(this.visible);
+  }
+
+  /** Who else is on a project's next step, by name. */
+  takenBy({ nextMove }: ProjectStatus): string | null {
+    const by = nextMove?.by;
+    return by && by !== field.login ? (PERSON_NAME[by] ?? by) : null;
   }
 
   /** What was answered on a row, while that still holds. */
@@ -205,11 +214,13 @@ class StatusStore {
       await this.load();
       if (this.failed) return field.say(t("board.failed"));
       const project = this.projects?.find((p) => p.id === shown.id);
-      if (!project || !sameStep(project, shown)) return field.say(t("board.start.changed"));
+      const taken = project && this.takenBy(project);
+      if (!project || !sameStep(project, shown) || taken !== this.takenBy(shown))
+        return field.say(t("board.start.changed"));
       const move = field.find(project.id)?.moves.find((m) => m.id === project.nextMove?.id);
-      if (move && move.kind !== "own") return this.startMove(project, move);
+      if (move && move.kind !== "own" && !taken) return this.startMove(project, move);
       await this.hand("next", project, "board.start.done", (local) =>
-        project.next ? startPrompt(project, local) : planPrompt(project, local),
+        project.next ? startPrompt(project, local, taken || null) : planPrompt(project, local),
       );
     });
   }
@@ -242,11 +253,12 @@ class StatusStore {
   ): Promise<T | undefined> {
     const key = rowKey(group, project.id);
     if (this.busy[key]) return undefined;
-    this.busy[key] = true;
+    this.busy = { ...this.busy, [key]: project };
     try {
       return await work();
     } finally {
-      delete this.busy[key];
+      const { [key]: _, ...others } = this.busy;
+      this.busy = others;
     }
   }
 
@@ -256,9 +268,13 @@ class StatusStore {
     patch: Patch,
     done: Key,
   ): Promise<boolean> {
-    const saved = await this.once(group, project, () => field.patchAny(project.id, patch));
+    const saved = await this.once(group, project, async () => {
+      if (!(await field.patchAny(project.id, patch))) return false;
+      // While the row is still held: between the two it would leave and take the focus with it.
+      this.answer(group, { text: t(done), project });
+      return true;
+    });
     if (!saved) return false;
-    this.answer(group, { text: t(done), project });
     // Not waited for: the row already says it, and the next step may have changed.
     void this.load();
     return true;

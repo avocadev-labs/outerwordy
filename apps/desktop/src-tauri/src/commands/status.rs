@@ -21,6 +21,8 @@ const RELEASES_KEY: &str = "releases";
 pub struct NextMove {
     id: String,
     kind: MoveKind,
+    /// Who is on it, when someone is.
+    by: Option<String>,
 }
 
 /// One project, whoever owns it. The window's field holds only the person's own.
@@ -76,7 +78,7 @@ pub fn status_read(state: State<AppState>) -> CmdResult<Vec<ProjectStatus>> {
             let repo = repos.get(&p.id).map(|(slug, _)| slug.clone());
             ProjectStatus {
                 next: next.map(|m| m.text.clone()).or(p.next),
-                next_move: next.map(|m| NextMove { id: m.id.clone(), kind: m.kind }),
+                next_move: next.map(|m| NextMove { id: m.id.clone(), kind: m.kind, by: m.by.clone() }),
                 first_open_move: first_open.map(|m| m.id.clone()),
                 release: repo.as_ref().and_then(|slug| releases.remove(slug)),
                 shelved: p.shelved_at.is_some(),
